@@ -390,8 +390,708 @@
                 this.askedQuestions.clear();
             },
 
+            getGradeBand(grade) {
+                if (['Kindergarten', 'Grade 1', 'Grade 2'].includes(grade)) return 'K2';
+                if (['Grade 3', 'Grade 4', 'Grade 5'].includes(grade)) return 'G35';
+                if (['Grade 6', 'Grade 7', 'Grade 8'].includes(grade)) return 'G68';
+                return 'HS';
+            },
+
+            getGradeNumber(grade) {
+                if (grade === 'Kindergarten') return 0;
+                const match = grade.match(/\d+/);
+                return match ? parseInt(match[0], 10) : 9;
+            },
+
+            buildUniqueOptions(correctStr, candidateDistractors, fallbackGenerator) {
+                const seen = new Set([String(correctStr)]);
+                const distractors = [];
+                for (const d of candidateDistractors) {
+                    const s = String(d);
+                    if (!seen.has(s) && s !== 'NaN' && s !== 'undefined') {
+                        seen.add(s);
+                        distractors.push(s);
+                        if (distractors.length === 2) break;
+                    }
+                }
+                let guard = 0;
+                while (distractors.length < 2 && guard < 30) {
+                    guard++;
+                    const extra = String(fallbackGenerator(guard));
+                    if (!seen.has(extra) && extra !== 'NaN') {
+                        seen.add(extra);
+                        distractors.push(extra);
+                    }
+                }
+                const options = [String(correctStr), distractors[0], distractors[1]].sort(() => Math.random() - 0.5);
+                return { options, answer: options.indexOf(String(correctStr)) };
+            },
+
+            // Endless Grade- & Topic-Adaptive Procedural Mathematics Generator
+            generateAdaptiveMathQuestion() {
+                const gNum = this.getGradeNumber(quizConfig.grade);
+                const topic = (quizConfig.topic || '').toLowerCase().trim();
+                const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+                const gcd = (a, b) => (b === 0 ? Math.abs(a) : gcd(b, a % b));
+
+                // Determine topic branch based on optional topic keyword or grade calibration
+                let mode = 'arithmetic';
+                if (topic.includes('trig') || topic.includes('sin') || topic.includes('cos') || topic.includes('tan')) {
+                    mode = 'trigonometry';
+                } else if (topic.includes('log')) {
+                    mode = 'logarithms';
+                } else if (topic.includes('quad')) {
+                    mode = 'quadratics';
+                } else if (topic.includes('exp') || topic.includes('power') || topic.includes('root') || topic.includes('square')) {
+                    mode = 'exponents';
+                } else if (topic.includes('geom') || topic.includes('area') || topic.includes('perim') || topic.includes('vol') || topic.includes('angle') || topic.includes('shape') || topic.includes('circle') || topic.includes('triangle')) {
+                    mode = 'geometry';
+                } else if (topic.includes('alg') || topic.includes('equat') || topic.includes('linear') || topic.includes('variab')) {
+                    mode = 'algebra';
+                } else if (topic.includes('stat') || topic.includes('mean') || topic.includes('median') || topic.includes('mode') || topic.includes('prob')) {
+                    mode = 'statistics';
+                } else if (topic.includes('ratio') || topic.includes('proport')) {
+                    mode = 'ratios';
+                } else if (topic.includes('percent') || topic.includes('%')) {
+                    mode = 'percentages';
+                } else if (topic.includes('decim')) {
+                    mode = 'decimals';
+                } else if (topic.includes('fract')) {
+                    mode = 'fractions';
+                } else {
+                    // Auto-calibrate topic variety to Grade Level
+                    if (gNum <= 2) {
+                        mode = ['arithmetic', 'geometry'][randInt(0, 1)];
+                    } else if (gNum <= 5) {
+                        mode = ['arithmetic', 'fractions', 'decimals', 'geometry'][randInt(0, 3)];
+                    } else if (gNum <= 8) {
+                        mode = ['fractions', 'percentages', 'ratios', 'algebra', 'geometry', 'statistics', 'exponents'][randInt(0, 6)];
+                    } else {
+                        mode = ['algebra', 'quadratics', 'exponents', 'logarithms', 'trigonometry', 'geometry', 'statistics'][randInt(0, 6)];
+                    }
+                }
+
+                for (let attempt = 0; attempt < 15; attempt++) {
+                    let qObj = null;
+
+                    if (mode === 'fractions') {
+                        if (gNum <= 4) {
+                            const den = [3, 4, 5, 6, 8, 10][randInt(0, 5)];
+                            const a = randInt(1, den - 2);
+                            const b = randInt(1, den - a);
+                            const ans = `${a + b}/${den}`;
+                            const { options, answer } = this.buildUniqueOptions(
+                                ans,
+                                [`${a + b}/${den * 2}`, `${Math.max(1, a + b - 1)}/${den}`, `${a + b + 1}/${den}`],
+                                (k) => `${a + b + k}/${den + 1}`
+                            );
+                            qObj = {
+                                icon: "🍕📐",
+                                question: `What is ${a}/${den} + ${b}/${den}?`,
+                                options,
+                                answer,
+                                hint: "Keep the bottom denominator the same and add the top numerators!"
+                            };
+                        } else {
+                            const d1 = [2, 3, 4, 5, 6][randInt(0, 4)];
+                            let d2 = [3, 4, 5, 6, 8][randInt(0, 4)];
+                            if (d1 === d2) d2 += 1;
+                            const n1 = randInt(1, d1 - 1);
+                            const n2 = randInt(1, d2 - 1);
+                            const num = n1 * d2 + n2 * d1;
+                            const den = d1 * d2;
+                            const g = gcd(num, den);
+                            const sNum = num / g;
+                            const sDen = den / g;
+                            const ans = sDen === 1 ? `${sNum}` : `${sNum}/${sDen}`;
+                            const { options, answer } = this.buildUniqueOptions(
+                                ans,
+                                [`${n1 + n2}/${d1 + d2}`, `${sNum + 1}/${sDen}`, `${Math.max(1, sNum - 1)}/${sDen}`],
+                                (k) => `${sNum + k}/${sDen + 1}`
+                            );
+                            qObj = {
+                                icon: "➗📐",
+                                question: `Simplify: ${n1}/${d1} + ${n2}/${d2}`,
+                                options,
+                                answer,
+                                hint: "Find a common denominator, add the numerators, and simplify!"
+                            };
+                        }
+                    } else if (mode === 'decimals') {
+                        const a = (randInt(12, 89) / 10);
+                        const b = (randInt(11, 65) / 10);
+                        const isSub = gNum >= 4 && Math.random() < 0.45;
+                        const big = Math.max(a, b);
+                        const small = Math.min(a, b);
+                        const val = isSub ? (big - small).toFixed(1) : (a + b).toFixed(1);
+                        const qText = isSub ? `Calculate: ${big.toFixed(1)} - ${small.toFixed(1)}` : `Calculate: ${a.toFixed(1)} + ${b.toFixed(1)}`;
+                        const { options, answer } = this.buildUniqueOptions(
+                            val,
+                            [(parseFloat(val) + 0.2).toFixed(1), (parseFloat(val) + 1.0).toFixed(1), Math.max(0.1, parseFloat(val) - 0.3).toFixed(1)],
+                            (k) => (parseFloat(val) + k * 0.4).toFixed(1)
+                        );
+                        qObj = {
+                            icon: "🔢✨",
+                            question: qText,
+                            options,
+                            answer,
+                            hint: "Line up the decimal points carefully before calculating!"
+                        };
+                    } else if (mode === 'percentages') {
+                        const pct = [10, 15, 20, 25, 30, 40, 50, 75][randInt(0, 7)];
+                        const base = [20, 40, 60, 80, 100, 120, 200][randInt(0, 6)];
+                        const ans = (pct * base) / 100;
+                        const { options, answer } = this.buildUniqueOptions(
+                            ans,
+                            [ans + 5, Math.max(1, ans - 5), Math.round(base / pct) || ans + 10],
+                            (k) => ans + k * 4
+                        );
+                        qObj = {
+                            icon: "💯📊",
+                            question: `What is ${pct}% of ${base}?`,
+                            options,
+                            answer,
+                            hint: `Multiply ${base} by ${pct} and divide by 100.`
+                        };
+                    } else if (mode === 'ratios') {
+                        const r1 = randInt(2, 6);
+                        const r2 = randInt(3, 8);
+                        const mult = randInt(2, 7);
+                        const x = r2 * mult;
+                        const { options, answer } = this.buildUniqueOptions(
+                            x,
+                            [x + r2, Math.max(1, x - r1), r1 * mult],
+                            (k) => x + k * 3
+                        );
+                        qObj = {
+                            icon: "⚖️📐",
+                            question: `Solve the proportion: ${r1} : ${r2} = ${r1 * mult} : x`,
+                            options,
+                            answer,
+                            hint: `Notice that ${r1} was multiplied by ${mult} to get ${r1 * mult}.`
+                        };
+                    } else if (mode === 'statistics') {
+                        const m = randInt(4, 15);
+                        const d1 = randInt(1, 3);
+                        const d2 = randInt(2, 5);
+                        const nums = [m - d2, m - d1, m, m + d1, m + d2].sort(() => Math.random() - 0.5);
+                        const askMedian = Math.random() < 0.5;
+                        const { options, answer } = this.buildUniqueOptions(
+                            m,
+                            [m + 1, Math.max(1, m - 1), m + 2],
+                            (k) => m + k + 1
+                        );
+                        qObj = {
+                            icon: "📈🎲",
+                            question: askMedian
+                                ? `Find the median of: ${nums.join(', ')}`
+                                : `Find the mean (average) of: ${nums.join(', ')}`,
+                            options,
+                            answer,
+                            hint: askMedian
+                                ? "Order the numbers from smallest to largest and pick the middle value."
+                                : "Add all 5 numbers together and divide by 5."
+                        };
+                    } else if (mode === 'algebra') {
+                        if (gNum <= 7) {
+                            const x = randInt(2, 14);
+                            const a = randInt(2, 7);
+                            const b = randInt(1, 15);
+                            const c = a * x + b;
+                            const { options, answer } = this.buildUniqueOptions(
+                                `x = ${x}`,
+                                [`x = ${x + 1}`, `x = ${Math.max(1, x - 1)}`, `x = ${x + 2}`],
+                                (k) => `x = ${x + k + 2}`
+                            );
+                            qObj = {
+                                icon: "🧮✨",
+                                question: `Solve for x: ${a}x + ${b} = ${c}`,
+                                options,
+                                answer,
+                                hint: `Subtract ${b} from ${c}, then divide by ${a}.`
+                            };
+                        } else {
+                            const x = randInt(2, 9);
+                            const a = randInt(4, 9);
+                            const c = randInt(1, 3);
+                            const d = randInt(2, 12);
+                            const b = (a - c) * x + d;
+                            const { options, answer } = this.buildUniqueOptions(
+                                `x = ${x}`,
+                                [`x = ${x + 1}`, `x = ${Math.max(1, x - 1)}`, `x = ${x + 3}`],
+                                (k) => `x = ${x + k + 1}`
+                            );
+                            qObj = {
+                                icon: "🧮🔭",
+                                question: `Solve for x: ${a}x + ${d} = ${c}x + ${b}`,
+                                options,
+                                answer,
+                                hint: `Move ${c}x to the left side and ${d} to the right side.`
+                            };
+                        }
+                    } else if (mode === 'geometry') {
+                        if (gNum <= 3) {
+                            const shapes = [
+                                { name: "hexagon", sides: 6 },
+                                { name: "pentagon", sides: 5 },
+                                { name: "octagon", sides: 8 },
+                                { name: "triangle", sides: 3 },
+                                { name: "quadrilateral", sides: 4 }
+                            ];
+                            const pick = shapes[randInt(0, shapes.length - 1)];
+                            const { options, answer } = this.buildUniqueOptions(
+                                `${pick.sides} sides`,
+                                [`${pick.sides + 1} sides`, `${Math.max(3, pick.sides - 1)} sides`, `${pick.sides + 2} sides`],
+                                (k) => `${pick.sides + k + 2} sides`
+                            );
+                            qObj = {
+                                icon: "🔷📐",
+                                question: `How many sides does a ${pick.name} have?`,
+                                options,
+                                answer,
+                                hint: `Count the straight edges of a ${pick.name}!`
+                            };
+                        } else if (gNum <= 6) {
+                            const l = randInt(3, 12);
+                            const w = randInt(2, 9);
+                            const isArea = Math.random() < 0.55;
+                            const ans = isArea ? l * w : 2 * (l + w);
+                            const { options, answer } = this.buildUniqueOptions(
+                                ans,
+                                [isArea ? 2 * (l + w) : l * w, ans + 4, Math.max(2, ans - 3)],
+                                (k) => ans + k * 5
+                            );
+                            qObj = {
+                                icon: "📏🔷",
+                                question: isArea
+                                    ? `Find the area of a rectangle with length ${l} and width ${w}.`
+                                    : `Find the perimeter of a rectangle with length ${l} and width ${w}.`,
+                                options,
+                                answer,
+                                hint: isArea ? "Area = length × width." : "Perimeter = 2 × (length + width)."
+                            };
+                        } else {
+                            const a1 = randInt(30, 85);
+                            const a2 = randInt(30, 85);
+                            const a3 = 180 - a1 - a2;
+                            const { options, answer } = this.buildUniqueOptions(
+                                `${a3}°`,
+                                [`${a3 + 10}°`, `${Math.max(10, a3 - 10)}°`, `${360 - a1 - a2}°`],
+                                (k) => `${a3 + k * 5}°`
+                            );
+                            qObj = {
+                                icon: "📐🔺",
+                                question: `Two angles of a triangle measure ${a1}° and ${a2}°. What is the third angle?`,
+                                options,
+                                answer,
+                                hint: "The interior angles of every triangle add up to 180°."
+                            };
+                        }
+                    } else if (mode === 'exponents') {
+                        const base = randInt(2, 6);
+                        const exp = base <= 3 ? randInt(2, 4) : randInt(2, 3);
+                        const ans = Math.pow(base, exp);
+                        const { options, answer } = this.buildUniqueOptions(
+                            ans,
+                            [base * exp, ans + base, Math.max(1, ans - base)],
+                            (k) => ans + k * 3
+                        );
+                        qObj = {
+                            icon: "🚀🔢",
+                            question: `Evaluate: ${base}^${exp} (${base} to the power of ${exp})`,
+                            options,
+                            answer,
+                            hint: `Multiply ${base} by itself ${exp} times.`
+                        };
+                    } else if (mode === 'quadratics') {
+                        const r1 = randInt(1, 6);
+                        const r2 = randInt(r1 + 1, 8);
+                        const b = r1 + r2;
+                        const c = r1 * r2;
+                        const ans = `x = ${r1}, ${r2}`;
+                        const { options, answer } = this.buildUniqueOptions(
+                            ans,
+                            [`x = -${r1}, -${r2}`, `x = ${r1}, ${r2 + 1}`, `x = ${r1 + 1}, ${r2}`],
+                            (k) => `x = ${r1 + k}, ${r2 + k + 1}`
+                        );
+                        qObj = {
+                            icon: "📈🎓",
+                            question: `Find the roots of x² - ${b}x + ${c} = 0`,
+                            options,
+                            answer,
+                            hint: `Look for two positive numbers that add to ${b} and multiply to ${c}.`
+                        };
+                    } else if (mode === 'logarithms') {
+                        const base = [2, 3, 4, 5, 10][randInt(0, 4)];
+                        const exp = base === 10 ? randInt(1, 4) : randInt(2, 4);
+                        const val = Math.pow(base, exp);
+                        const { options, answer } = this.buildUniqueOptions(
+                            exp,
+                            [exp + 1, Math.max(1, exp - 1), base],
+                            (k) => exp + k + 1
+                        );
+                        qObj = {
+                            icon: "🧮🎓",
+                            question: `Evaluate: log_${base}(${val})`,
+                            options,
+                            answer,
+                            hint: `Ask yourself: ${base} raised to what power equals ${val}?`
+                        };
+                    } else if (mode === 'trigonometry') {
+                        const trigBank = [
+                            { q: "What is sin(30°)?", a: "1/2", d: ["√3/2", "1"] },
+                            { q: "What is cos(60°)?", a: "1/2", d: ["√2/2", "0"] },
+                            { q: "What is tan(45°)?", a: "1", d: ["0", "√3"] },
+                            { q: "What is sin(90°)?", a: "1", d: ["0", "1/2"] },
+                            { q: "What is cos(0°)?", a: "1", d: ["0", "-1"] },
+                            { q: "In a right triangle, sin(θ) equals:", a: "Opposite / Hypotenuse", d: ["Adjacent / Hypotenuse", "Opposite / Adjacent"] },
+                            { q: "In a right triangle, cos(θ) equals:", a: "Adjacent / Hypotenuse", d: ["Opposite / Hypotenuse", "Hypotenuse / Adjacent"] },
+                            { q: "What is the value of sin²(θ) + cos²(θ)?", a: "1", d: ["0", "2"] }
+                        ];
+                        const pick = trigBank[randInt(0, trigBank.length - 1)];
+                        const { options, answer } = this.buildUniqueOptions(pick.a, pick.d, (k) => `${k}`);
+                        qObj = {
+                            icon: "📐🧭",
+                            question: pick.q,
+                            options,
+                            answer,
+                            hint: "Remember SOH-CAH-TOA and the unit circle!"
+                        };
+                    } else {
+                        // Grade-calibrated Arithmetic
+                        if (gNum <= 1) {
+                            const a = randInt(1, 10);
+                            const b = randInt(1, 9);
+                            const ans = a + b;
+                            const { options, answer } = this.buildUniqueOptions(ans, [ans + 1, Math.max(1, ans - 1), ans + 2], (k) => ans + k + 2);
+                            qObj = {
+                                icon: "🌟🔢",
+                                question: `What is ${a} + ${b}?`,
+                                options,
+                                answer,
+                                hint: `Start at ${a} and count up ${b} more!`
+                            };
+                        } else if (gNum === 2) {
+                            const a = randInt(12, 48);
+                            const b = randInt(5, 29);
+                            const isAdd = Math.random() < 0.55;
+                            const ans = isAdd ? a + b : a - b;
+                            const { options, answer } = this.buildUniqueOptions(ans, [ans + 2, ans - 2, ans + 10], (k) => ans + k * 3);
+                            qObj = {
+                                icon: "🔢✨",
+                                question: isAdd ? `What is ${a} + ${b}?` : `What is ${a} - ${b}?`,
+                                options,
+                                answer,
+                                hint: "Add or subtract the ones place first, then the tens place!"
+                            };
+                        } else if (gNum <= 4) {
+                            const a = randInt(3, 12);
+                            const b = randInt(3, 12);
+                            const isDiv = gNum === 4 && Math.random() < 0.45;
+                            const prod = a * b;
+                            const ans = isDiv ? b : prod;
+                            const { options, answer } = this.buildUniqueOptions(ans, [ans + a, Math.max(1, ans - b), ans + 2], (k) => ans + k * 4);
+                            qObj = {
+                                icon: "✖️➗",
+                                question: isDiv ? `What is ${prod} ÷ ${a}?` : `What is ${a} × ${b}?`,
+                                options,
+                                answer,
+                                hint: isDiv ? `Think: ${a} times what number equals ${prod}?` : `Count by ${a}s, ${b} times!`
+                            };
+                        } else {
+                            const a = randInt(12, 28);
+                            const b = randInt(6, 15);
+                            const c = randInt(4, 20);
+                            const ans = a * b - c;
+                            const { options, answer } = this.buildUniqueOptions(ans, [ans + b, ans - b, a * (b - 1)], (k) => ans + k * 5);
+                            qObj = {
+                                icon: "🧮✨",
+                                question: `Evaluate using order of operations: ${a} × ${b} - ${c}`,
+                                options,
+                                answer,
+                                hint: "Multiply before subtracting!"
+                            };
+                        }
+                    }
+
+                    if (qObj && !this.askedQuestions.has(qObj.question)) {
+                        return qObj;
+                    }
+                }
+
+                // Fallback unique arithmetic if many generated
+                const x = randInt(10, 99);
+                const y = randInt(10, 99);
+                const { options, answer } = this.buildUniqueOptions(x + y, [x + y + 3, x + y - 3], (k) => x + y + k + 4);
+                return {
+                    icon: "🔢✨",
+                    question: `Calculate: ${x} + ${y}`,
+                    options,
+                    answer,
+                    hint: "Add tens and ones carefully!"
+                };
+            },
+
+            // Comprehensive Curated Grade-Level Question Banks across all 6 Subjects
+            CURATED_BANKS: {
+                'Science': {
+                    K2: [
+                        { icon: "🌱☀️", question: "What do green plants need from the sky to make their food?", options: ["Sunlight", "Snowballs", "Moon rocks"], answer: 0, hint: "It shines bright and warm during the day!" },
+                        { icon: "🐛🦋", question: "What does a caterpillar turn into after resting inside a chrysalis?", options: ["A Butterfly", "A Tadpole", "A Penguin"], answer: 0, hint: "It has colorful wings!" },
+                        { icon: "💧❄️", question: "What happens to liquid water when it gets freezing cold?", options: ["It turns into ice", "It turns into sand", "It turns into smoke"], answer: 0, hint: "You put cubes of this in cold drinks!" },
+                        { icon: "🐻❄️", question: "Why do some bears sleep in caves all winter long?", options: ["To hibernate and save energy", "To look for seashells", "To learn to fly"], answer: 0, hint: "It starts with the letter H!" },
+                        { icon: "👃👂", question: "Which body part helps you hear music and birds chirping?", options: ["Your ears", "Your elbows", "Your knees"], answer: 0, hint: "You have one on each side of your head!" }
+                    ],
+                    G35: [
+                        { icon: "🌿🧪", question: "What is the process called when plants use sunlight, water, and carbon dioxide to make food?", options: ["Photosynthesis", "Evaporation", "Magnetism"], answer: 0, hint: "Photo means light!" },
+                        { icon: "☁️🌧️", question: "In the water cycle, what is it called when water vapor cools and forms clouds?", options: ["Condensation", "Erosion", "Germination"], answer: 0, hint: "Gas cooling back into tiny liquid droplets!" },
+                        { icon: "🧲⚡", question: "What happens when you bring the North pole of one magnet near the North pole of another magnet?", options: ["They repel (push apart)", "They stick together", "They melt"], answer: 0, hint: "Like poles push away from each other!" },
+                        { icon: "🦴💪", question: "Which human body system protects vital organs like the heart and lungs?", options: ["The skeletal system", "The digestive system", "The respiratory system"], answer: 0, hint: "Made of strong bones like your ribs!" },
+                        { icon: "🦁🌱", question: "In a food chain, what do we call an organism that eats only plants?", options: ["Herbivore", "Carnivore", "Decomposer"], answer: 0, hint: "Herbs are plants!" }
+                    ],
+                    G68: [
+                        { icon: "🧬🔬", question: "Which organelle is known as the 'powerhouse' of a eukaryotic cell because it produces ATP energy?", options: ["Mitochondria", "Ribosome", "Vacuole"], answer: 0, hint: "It converts glucose into cellular energy!" },
+                        { icon: "⚛️🧪", question: "What are the three main subatomic particles that make up an atom?", options: ["Protons, neutrons, and electrons", "Photons, quarks, and ions", "Molecules, cells, and tissues"], answer: 0, hint: "Positive, neutral, and negative particles!" },
+                        { icon: "🌋🌍", question: "What type of rock is formed when melted magma or lava cools and solidifies?", options: ["Igneous rock", "Sedimentary rock", "Metamorphic rock"], answer: 0, hint: "Think of the word 'ignite' (fire)!" },
+                        { icon: "⚡🔋", question: "According to the Law of Conservation of Energy, energy cannot be:", options: ["Created or destroyed", "Transferred or stored", "Converted into heat"], answer: 0, hint: "It only changes from one form to another!" },
+                        { icon: "🌡️💨", question: "Which gas makes up about 78% of Earth's atmosphere?", options: ["Nitrogen", "Oxygen", "Carbon dioxide"], answer: 0, hint: "It is even more abundant in air than oxygen!" }
+                    ],
+                    HS: [
+                        { icon: "🧬🧪", question: "During DNA replication, which enzyme unwinds the double helix at the replication fork?", options: ["Helicase", "Amylase", "Ligase"], answer: 0, hint: "Named after the 'helix' shape it unzips!" },
+                        { icon: "⚗️📊", question: "What type of chemical bond involves the sharing of electron pairs between nonmetal atoms?", options: ["Covalent bond", "Ionic bond", "Metallic bond"], answer: 0, hint: "'Co-' means sharing together!" },
+                        { icon: "🚀🍎", question: "According to Newton's Second Law of Motion, net force equals:", options: ["Mass × Acceleration (F = ma)", "Mass ÷ Velocity", "Work × Time"], answer: 0, hint: "F = m × a!" },
+                        { icon: "🧫🔬", question: "Which process divides a diploid cell into four genetically unique haploid gametes?", options: ["Meiosis", "Mitosis", "Binary fission"], answer: 0, hint: "Essential for sexual reproduction!" },
+                        { icon: "⚛️🌡️", question: "A solution with a pH value of 3 has a higher concentration of which ions compared to pure water?", options: ["Hydrogen ions (H⁺)", "Hydroxide ions (OH⁻)", "Sodium ions (Na⁺)"], answer: 0, hint: "Acids donate H⁺ protons!" }
+                    ]
+                },
+                'Space & Astronomy': {
+                    K2: [
+                        { icon: "☀️🌍", question: "What is the giant star at the center of our Solar System that keeps Earth warm?", options: ["The Sun", "The Moon", "Mars"], answer: 0, hint: "It rises every morning!" },
+                        { icon: "🌍🌊", question: "Which planet do we live on?", options: ["Earth", "Jupiter", "Venus"], answer: 0, hint: "The blue and green planet with oceans and forests!" },
+                        { icon: "🌙✨", question: "What do we call the bright object that orbits around Earth and lights up the night sky?", options: ["The Moon", "Saturn", "A Comet"], answer: 0, hint: "Astronauts walked on its dusty surface!" },
+                        { icon: "🚀👨‍🚀", question: "What is a person who travels into outer space in a rocket called?", options: ["An Astronaut", "A Botanist", "A Geologist"], answer: 0, hint: "Astro means star!" },
+                        { icon: "🪐💫", question: "Which planet is famous for its big, bright rings?", options: ["Saturn", "Mercury", "Mars"], answer: 0, hint: "Starts with the letter S!" }
+                    ],
+                    G35: [
+                        { icon: "🔴🪐", question: "Which planet is known as the 'Red Planet' because of rusty iron oxide on its surface?", options: ["Mars", "Venus", "Neptune"], answer: 0, hint: "The fourth planet from the Sun!" },
+                        { icon: "🪐🌪️", question: "What is the largest planet in our Solar System?", options: ["Jupiter", "Saturn", "Uranus"], answer: 0, hint: "It has a giant storm called the Great Red Spot!" },
+                        { icon: "🌍🔄", question: "How long does it take Earth to make one complete revolution around the Sun?", options: ["About 365 days (1 year)", "24 hours (1 day)", "30 days (1 month)"], answer: 0, hint: "That is why we have four seasons every year!" },
+                        { icon: "☄️🪨", question: "Between which two planets is the main Asteroid Belt located?", options: ["Mars and Jupiter", "Earth and Venus", "Saturn and Uranus"], answer: 0, hint: "Between the last rocky planet and the first gas giant!" },
+                        { icon: "🌌✨", question: "What is the name of the spiral galaxy that contains our Solar System?", options: ["The Milky Way", "Andromeda", "Orion"], answer: 0, hint: "Named after a creamy band of stars across the night sky!" }
+                    ],
+                    G68: [
+                        { icon: "🌑☀️", question: "During which event does the Moon pass directly between the Sun and Earth, casting a shadow on Earth?", options: ["A Solar Eclipse", "A Lunar Eclipse", "A Meteor Shower"], answer: 0, hint: "The Sun's light is temporarily blocked!" },
+                        { icon: "📏✨", question: "What does a 'light-year' measure in astronomy?", options: ["Distance", "Time", "Brightness"], answer: 0, hint: "How far light travels in one Earth year!" },
+                        { icon: "🔥🪐", question: "Which planet is the hottest in our Solar System due to its thick, heat-trapping carbon dioxide atmosphere?", options: ["Venus", "Mercury", "Mars"], answer: 0, hint: "Even though it is second from the Sun, its greenhouse effect is extreme!" },
+                        { icon: "🌊🌙", question: "What is the primary cause of ocean tides on Earth?", options: ["The gravitational pull of the Moon", "Undersea volcanoes", "Earth's magnetic field"], answer: 0, hint: "Our closest celestial neighbor pulls on Earth's waters!" },
+                        { icon: "☄️❄️", question: "What celestial object is made of ice, dust, and rock and develops a glowing tail when nearing the Sun?", options: ["A Comet", "An Asteroid", "A Pulsar"], answer: 0, hint: "Often nicknamed a 'dirty snowball'!" }
+                    ],
+                    HS: [
+                        { icon: "🕳️🌌", question: "What is the boundary around a black hole beyond which no light or matter can escape?", options: ["The Event Horizon", "The Kuiper Belt", "The Photosphere"], answer: 0, hint: "The point of no return!" },
+                        { icon: "💥🌟", question: "What explosive event marks the death of a massive star and scatters heavy elements across space?", options: ["A Supernova", "A Solar Flare", "A Nebula"], answer: 0, hint: "A super-bright stellar explosion!" },
+                        { icon: "🔭🌈", question: "What phenomenon causes light from distant galaxies to shift toward longer wavelengths, showing the universe is expanding?", options: ["Cosmological Redshift", "Gravitational Lensing", "Blue Shift"], answer: 0, hint: "Observed by Edwin Hubble!" },
+                        { icon: "☀️⚛️", question: "What nuclear process powers stars like our Sun by combining hydrogen nuclei into helium?", options: ["Nuclear Fusion", "Nuclear Fission", "Radioactive Decay"], answer: 0, hint: "Fusing light atoms together under extreme pressure!" },
+                        { icon: "🪐📐", question: "According to Kepler's First Law, planets orbit the Sun in paths shaped like:", options: ["Ellipses", "Perfect circles", "Parabolas"], answer: 0, hint: "Stretched ovals with the Sun at one focus!" }
+                    ]
+                },
+                'History & Geography': {
+                    K2: [
+                        { icon: "🧭🗺️", question: "Which direction does the Sun rise from every morning?", options: ["East", "West", "South"], answer: 0, hint: "Opposite of West!" },
+                        { icon: "🌍🌊", question: "Are there more oceans or continents on planet Earth?", options: ["More oceans (water)", "More continents (land)", "They are invisible"], answer: 0, hint: "Over 70% of Earth is covered in blue water!" },
+                        { icon: "🏔️🌲", question: "What do we call a very tall landform that rises high above the land around it?", options: ["A Mountain", "A Valley", "An Island"], answer: 0, hint: "Often has snow at its peak!" },
+                        { icon: "🏝️🌊", question: "What is a piece of land completely surrounded by water called?", options: ["An Island", "A Desert", "A Canyon"], answer: 0, hint: "You need a boat or plane to reach it!" },
+                        { icon: "🏛️📜", question: "What do we call the study of people and events from long ago?", options: ["History", "Astronomy", "Chemistry"], answer: 0, hint: "Starts with the letter H!" }
+                    ],
+                    G35: [
+                        { icon: "🌍🧭", question: "How many continents are there on Earth?", options: ["7", "5", "9"], answer: 0, hint: "Asia, Africa, North America, South America, Antarctica, Europe, and Australia!" },
+                        { icon: "🏺🐪", question: "Along which famous river did Ancient Egyptian civilization develop?", options: ["The Nile River", "The Amazon River", "The Thames River"], answer: 0, hint: "The longest river in Africa!" },
+                        { icon: "🌐☀️", question: "What is the imaginary line around the middle of Earth that divides the Northern and Southern Hemispheres?", options: ["The Equator", "The Prime Meridian", "The Tropic of Cancer"], answer: 0, hint: "Sounds like 'equal'!" },
+                        { icon: "🏛️🫒", question: "Which ancient civilization is famous for inventing democracy and holding the first Olympic Games?", options: ["Ancient Greece", "Ancient Rome", "The Maya"], answer: 0, hint: "Athens was its most famous city-state!" },
+                        { icon: "🗺️🧭", question: "Which ocean is the largest and deepest on Earth?", options: ["The Pacific Ocean", "The Atlantic Ocean", "The Indian Ocean"], answer: 0, hint: "Located between Asia/Australia and the Americas!" }
+                    ],
+                    G68: [
+                        { icon: "🐪📜", question: "What was the ancient network of trade routes connecting China and the Far East with Europe called?", options: ["The Silk Road", "The Spice Canal", "The Amber Trail"], answer: 0, hint: "Named after a luxurious fabric traded along it!" },
+                        { icon: "🏛️⚖️", question: "What was the written code of laws created by a Babylonian king around 1754 BCE?", options: ["Hammurabi's Code", "The Magna Carta", "The Twelve Tables"], answer: 0, hint: "Famous for 'an eye for an eye'!" },
+                        { icon: "🎨📚", question: "What European cultural movement from the 14th to 17th centuries meant 'rebirth' of art and science?", options: ["The Renaissance", "The Industrial Revolution", "The Ice Age"], answer: 0, hint: "Artists like Leonardo da Vinci lived during this era!" },
+                        { icon: "🏔️🗺️", question: "Which mountain range separates the Indian subcontinent from the Tibetan Plateau and contains Mount Everest?", options: ["The Himalayas", "The Andes", "The Alps"], answer: 0, hint: "Home to the highest peaks on Earth!" },
+                        { icon: "🧭🌎", question: "Lines of latitude run east-to-west and measure distance north or south of what?", options: ["The Equator", "The Prime Meridian", "The International Date Line"], answer: 0, hint: "0° latitude!" }
+                    ],
+                    HS: [
+                        { icon: "🏭⚙️", question: "Where did the Industrial Revolution first begin in the late 18th century?", options: ["Great Britain", "Japan", "Brazil"], answer: 0, hint: "Driven by coal, iron, and textile factories!" },
+                        { icon: "📜⚖️", question: "Signed in 1215, which English charter established that even the king was subject to the law?", options: ["The Magna Carta", "The Treaty of Versailles", "The Edict of Nantes"], answer: 0, hint: "Latin for 'Great Charter'!" },
+                        { icon: "🌍📊", question: "Which tectonic boundary occurs where two plates move apart, such as the Mid-Atlantic Ridge?", options: ["Divergent boundary", "Convergent boundary", "Transform boundary"], answer: 0, hint: "To 'diverge' means to separate!" },
+                        { icon: "💡📖", question: "Which 18th-century intellectual movement emphasized reason, individual liberty, and skepticism of absolute monarchy?", options: ["The Enlightenment", "Feudalism", "Mercantilism"], answer: 0, hint: "Philosophers like John Locke and Montesquieu led it!" },
+                        { icon: "🌐🧭", question: "What economic policy measured a nation's wealth by its accumulation of gold and silver through a favorable balance of trade?", options: ["Mercantilism", "Socialism", "Bartering"], answer: 0, hint: "Practiced by European colonial powers from the 16th–18th centuries!" }
+                    ]
+                },
+                'English & Vocabulary': {
+                    K2: [
+                        { icon: "📖✨", question: "Which word is a NOUN (a person, place, or thing)?", options: ["Forest", "Run", "Happy"], answer: 0, hint: "You can walk inside this place full of trees!" },
+                        { icon: "🎵🔤", question: "Which word rhymes with 'STAR'?", options: ["Car", "Moon", "Tree"], answer: 0, hint: "Both end with the '-ar' sound!" },
+                        { icon: "🐢🐇", question: "What is the OPPOSITE (antonym) of the word 'FAST'?", options: ["Slow", "Quick", "Bright"], answer: 0, hint: "How a turtle moves!" },
+                        { icon: "✏️📝", question: "Which punctuation mark goes at the end of a question?", options: ["Question mark (?)", "Period (.)", "Comma (,)"], answer: 0, hint: "Look at the end of this sentence!" },
+                        { icon: "🦉📚", question: "How many syllables are in the word 'BUT-TER-FLY'?", options: ["3", "1", "5"], answer: 0, hint: "Clap each beat: But - ter - fly!" }
+                    ],
+                    G35: [
+                        { icon: "🏃💨", question: "Which part of speech describes an action, like 'explore', 'jump', or 'glow'?", options: ["Verb", "Noun", "Adjective"], answer: 0, hint: "It is an action word!" },
+                        { icon: "🌟📖", question: "What do we call two words that have nearly the SAME meaning, like 'brave' and 'courageous'?", options: ["Synonyms", "Antonyms", "Homophones"], answer: 0, hint: "'Syn-' means same!" },
+                        { icon: "🦁👑", question: "Identify the figure of speech: 'The wind whispered secrets through the trees.'", options: ["Personification", "Simile", "Alliteration"], answer: 0, hint: "Giving human actions to something non-human!" },
+                        { icon: "🔤🧩", question: "In the word 'UNHAPPY', what is the word part 'UN-' called?", options: ["Prefix", "Suffix", "Root word"], answer: 0, hint: "Added to the beginning of a word to change its meaning!" },
+                        { icon: "⚡💬", question: "Identify the figure of speech: 'Her lantern shone as bright as a star.'", options: ["Simile", "Metaphor", "Onomatopoeia"], answer: 0, hint: "Compares two things using 'like' or 'as'!" }
+                    ],
+                    G68: [
+                        { icon: "📚🔍", question: "What does the word 'BENEVOLENT' most nearly mean?", options: ["Kind and generous", "Angry and loud", "Extremely tiny"], answer: 0, hint: "The root 'bene-' means good!" },
+                        { icon: "✍️📖", question: "Which literary device is a direct comparison WITHOUT using 'like' or 'as' (e.g., 'Time is a thief')?", options: ["Metaphor", "Simile", "Hyperbole"], answer: 0, hint: "Says one thing IS another!" },
+                        { icon: "🎭📜", question: "What is an extreme exaggeration used for emphasis, such as 'I have a million things to do today'?", options: ["Hyperbole", "Irony", "Allusion"], answer: 0, hint: "Overstating something dramatically!" },
+                        { icon: "🔗📝", question: "Which word is a coordinating conjunction in the FANBOYS acronym?", options: ["Because (No) — 'Yet' (Yes)", "Quickly", "Underneath"], answer: 0, hint: "For, And, Nor, But, Or, Yet, So!" },
+                        { icon: "📖💡", question: "What is the central message, moral, or underlying idea of a story called?", options: ["Theme", "Setting", "Plot"], answer: 0, hint: "The big life lesson the author explores!" }
+                    ],
+                    HS: [
+                        { icon: "🏛️📜", question: "In rhetoric, what appeal relies on the credibility, character, or authority of the speaker?", options: ["Ethos", "Pathos", "Logos"], answer: 0, hint: "Related to 'ethics'!" },
+                        { icon: "📖🔍", question: "What does the adjective 'EPHEMERAL' mean?", options: ["Lasting for a very short time", "Eternal and unchanging", "Loud and chaotic"], answer: 0, hint: "Like morning dew or a fleeting shooting star!" },
+                        { icon: "🎭✒️", question: "When the audience knows a crucial secret that the characters on stage do not, it is called:", options: ["Dramatic irony", "Verbal irony", "Situational irony"], answer: 0, hint: "Common in Shakespearean tragedies!" },
+                        { icon: "📚🧠", question: "What does 'UBIQUITOUS' mean?", options: ["Present or found everywhere", "Rare and hidden", "Difficult to understand"], answer: 0, hint: "From Latin 'ubique' meaning everywhere!" },
+                        { icon: "✍️⚖️", question: "Which rhetorical device places two contrasting ideas side by side to highlight their differences?", options: ["Juxtaposition", "Euphemism", "Synecdoche"], answer: 0, hint: "Placing light next to dark for contrast!" }
+                    ]
+                },
+                'General Knowledge': {
+                    K2: [
+                        { icon: "🌈🎨", question: "Which two primary colors do you mix together to make GREEN?", options: ["Blue and Yellow", "Red and Blue", "Red and Yellow"], answer: 0, hint: "Think of the blue sky and yellow sun!" },
+                        { icon: "🐝🍯", question: "Which busy insect makes sweet golden honey?", options: ["Honeybee", "Ladybug", "Dragonfly"], answer: 0, hint: "They buzz around flowers!" },
+                        { icon: "📅⏰", question: "How many days are there in one full week?", options: ["7 days", "5 days", "10 days"], answer: 0, hint: "Monday through Sunday!" },
+                        { icon: "🕷️🕸️", question: "How many legs does a spider have?", options: ["8 legs", "6 legs", "4 legs"], answer: 0, hint: "Two more than an insect!" },
+                        { icon: "❄️⛄", question: "Which season of the year is the coldest and often brings snow?", options: ["Winter", "Summer", "Spring"], answer: 0, hint: "Starts with the letter W!" }
+                    ],
+                    G35: [
+                        { icon: "🎹🎶", question: "How many colors are traditionally named in a rainbow (ROYGBIV)?", options: ["7", "5", "9"], answer: 0, hint: "Red, Orange, Yellow, Green, Blue, Indigo, Violet!" },
+                        { icon: "🐙🌊", question: "How many hearts does an octopus have?", options: ["3 hearts", "1 heart", "5 hearts"], answer: 0, hint: "Two pump blood to the gills and one to the body!" },
+                        { icon: "♟️👑", question: "In a game of chess, which piece can only move diagonally?", options: ["The Bishop", "The Rook", "The Knight"], answer: 0, hint: "Stays on the same color squares all game!" },
+                        { icon: "🧭🌡️", question: "At what temperature in Celsius does pure water freeze?", options: ["0°C", "100°C", "32°C"], answer: 0, hint: "Zero degrees on the metric scale!" },
+                        { icon: "🎻🎼", question: "Which family of musical instruments includes the violin, cello, and harp?", options: ["Strings", "Woodwinds", "Percussion"], answer: 0, hint: "They make sound when wires are plucked or bowed!" }
+                    ],
+                    G68: [
+                        { icon: "💎⛏️", question: "What is the hardest naturally occurring mineral on Earth?", options: ["Diamond", "Quartz", "Granite"], answer: 0, hint: "Ranks 10 on the Mohs hardness scale!" },
+                        { icon: "🏅🌍", question: "How often are the Summer Olympic Games normally held?", options: ["Every 4 years", "Every 2 years", "Every 5 years"], answer: 0, hint: "Same interval as a leap year!" },
+                        { icon: "💻🌐", question: "What does 'HTTP' stand for at the start of web addresses?", options: ["HyperText Transfer Protocol", "High Tech Transmission Program", "Hyperlink Text Terminal Path"], answer: 0, hint: "The protocol for transferring web pages!" },
+                        { icon: "🦉🌙", question: "What is a group of owls called?", options: ["A parliament", "A pride", "A pod"], answer: 0, hint: "Sounds like a government assembly!" },
+                        { icon: "🧪🪙", question: "Which chemical element has the symbol 'Au' on the periodic table?", options: ["Gold", "Silver", "Aluminum"], answer: 0, hint: "From the Latin word 'aurum'!" }
+                    ],
+                    HS: [
+                        { icon: "💡⚡", question: "Which unit is used to measure electrical resistance?", options: ["Ohm (Ω)", "Volt (V)", "Ampere (A)"], answer: 0, hint: "Named after German physicist Georg Ohm!" },
+                        { icon: "🎼🎹", question: "How many keys are on a standard full-size modern piano?", options: ["88 keys", "76 keys", "64 keys"], answer: 0, hint: "52 white keys and 36 black keys!" },
+                        { icon: "🧬🏆", question: "Who was the first person to win two Nobel Prizes in two different scientific fields (Physics and Chemistry)?", options: ["Marie Curie", "Albert Einstein", "Niels Bohr"], answer: 0, hint: "Pioneered research on radioactivity!" },
+                        { icon: "🌍💱", question: "What economic term describes a general increase in prices and fall in the purchasing value of money?", options: ["Inflation", "Deflation", "Stagnation"], answer: 0, hint: "Measured by the Consumer Price Index (CPI)!" },
+                        { icon: "💻🔐", question: "In computer science, how many bits are in one standard byte?", options: ["8 bits", "4 bits", "16 bits"], answer: 0, hint: "2^3 = 8!" }
+                    ]
+                }
+            },
+
+            getCuratedSubjectQuestions() {
+                const subject = quizConfig.subject || 'General Knowledge';
+                const band = this.getGradeBand(quizConfig.grade);
+                const topic = (quizConfig.topic || '').toLowerCase().trim();
+
+                if (subject === 'Mathematics') {
+                    const batch = [];
+                    for (let i = 0; i < 4; i++) {
+                        batch.push(this.generateAdaptiveMathQuestion());
+                    }
+                    return batch;
+                }
+
+                const subjectBank = this.CURATED_BANKS[subject] || this.CURATED_BANKS['General Knowledge'];
+                let candidates = [...(subjectBank[band] || []), ...(subjectBank['G35'] || [])];
+
+                // Prioritize topic keyword matches if user entered an optional topic
+                if (topic) {
+                    const topicMatches = candidates.filter(
+                        item => item.question.toLowerCase().includes(topic) || item.hint.toLowerCase().includes(topic)
+                    );
+                    if (topicMatches.length > 0) {
+                        candidates = [...topicMatches, ...candidates];
+                    }
+                }
+
+                // Filter out already asked questions; if exhausted for this subject/grade, reset only those questions
+                let unasked = candidates.filter(item => !this.askedQuestions.has(item.question));
+                if (unasked.length === 0) {
+                    candidates.forEach(item => this.askedQuestions.delete(item.question));
+                    unasked = candidates;
+                }
+
+                // Shuffle unasked items
+                return unasked.sort(() => Math.random() - 0.5);
+            },
+
+            async fetchKeylessSubjectTrivia() {
+                const subject = quizConfig.subject || 'General Knowledge';
+                // Mathematics uses our endless procedural generator; English uses curated grade bank
+                if (subject === 'Mathematics' || subject === 'English & Vocabulary') return;
+
+                const band = this.getGradeBand(quizConfig.grade);
+                const difficulty = band === 'K2' || band === 'G35' ? 'easy' : (band === 'G68' ? 'medium' : 'hard');
+
+                const categoryMap = {
+                    'Science': 17,
+                    'Space & Astronomy': 17,
+                    'History & Geography': Math.random() < 0.5 ? 23 : 22,
+                    'General Knowledge': 9
+                };
+                const catId = categoryMap[subject] || 9;
+                const iconMap = {
+                    'Science': "🔬🌿",
+                    'Space & Astronomy': "🪐🔭",
+                    'History & Geography': "🌍📜",
+                    'General Knowledge': "🎓✨"
+                };
+
+                try {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 3500);
+                    const res = await fetch(
+                        `https://opentdb.com/api.php?amount=5&category=${catId}&difficulty=${difficulty}&type=multiple`,
+                        { signal: controller.signal }
+                    );
+                    clearTimeout(timer);
+
+                    if (res.ok) {
+                        const json = await res.json();
+                        if (json.results && Array.isArray(json.results)) {
+                            const decodeHTML = (str) => {
+                                const txt = document.createElement('textarea');
+                                txt.innerHTML = str;
+                                return txt.value;
+                            };
+                            for (const item of json.results) {
+                                const q = decodeHTML(item.question);
+                                const correct = decodeHTML(item.correct_answer);
+                                if (!this.askedQuestions.has(q) && q.length < 165 && correct.length < 40) {
+                                    // For Space & Astronomy, filter to space-related trivia if possible
+                                    if (subject === 'Space & Astronomy' && !/(space|planet|star|moon|sun|galaxy|orbit|nasa|mars|jupiter|saturn|comet|asteroid|universe|solar)/i.test(q)) {
+                                        continue;
+                                    }
+                                    const wrongs = item.incorrect_answers.map(decodeHTML).slice(0, 2);
+                                    const options = [correct, ...wrongs].sort(() => Math.random() - 0.5);
+                                    this.pool.push({
+                                        icon: iconMap[subject] || "🎓✨",
+                                        question: q,
+                                        options,
+                                        answer: options.indexOf(correct),
+                                        hint: `Think about ${subject}! Starts with "${correct.charAt(0)}".`
+                                    });
+                                }
+                            }
+                        }
+                    }
+                } catch (e) {
+                    // Keyless curated banks seamlessly cover offline or rate-limited requests
+                }
+            },
+
             async fetchGeminiCustomQuestions() {
                 const apiKey = "";
+                if (!apiKey || !apiKey.trim()) return false;
+
                 const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
                 const topicPart = quizConfig.topic.trim() ? ` focusing on the topic "${quizConfig.topic.trim()}"` : "";
                 const prompt = `Generate 5 fun, engaging, age-appropriate multiple-choice questions for a ${quizConfig.grade} student in the subject "${quizConfig.subject}"${topicPart}. Each question should have 3 distinct options, the 0-based index of the correct answer, a friendly encouraging hint, and a fitting single emoji. Avoid repeating these questions: ${Array.from(this.askedQuestions).slice(-8).join(' | ') || 'none'}.`;
@@ -420,7 +1120,7 @@
                     }
                 };
 
-                for (let attempt = 0; attempt < 3; attempt++) {
+                for (let attempt = 0; attempt < 2; attempt++) {
                     try {
                         const res = await fetch(apiUrl, {
                             method: 'POST',
@@ -447,9 +1147,9 @@
                             }
                         }
                     } catch (e) {
-                        // Retry with exponential backoff
+                        // Retry briefly before falling back to keyless hybrid engine
                     }
-                    await new Promise(r => setTimeout(r, Math.pow(2, attempt) * 1000));
+                    await new Promise(r => setTimeout(r, 500));
                 }
                 return false;
             },
@@ -459,13 +1159,30 @@
                 this.fetching = true;
 
                 if (quizConfig.mode === 'custom') {
-                    await this.fetchGeminiCustomQuestions();
+                    // 1. Prioritize instant local procedural math when Mathematics is selected and no API key is set
+                    const usedGemini = await this.fetchGeminiCustomQuestions();
+                    if (!usedGemini) {
+                        if (quizConfig.subject === 'Mathematics') {
+                            for (let i = 0; i < 4; i++) {
+                                this.pool.push(this.generateAdaptiveMathQuestion());
+                            }
+                        } else {
+                            // 2. Fetch keyless subject trivia + fill with curated grade-level bank
+                            await this.fetchKeylessSubjectTrivia();
+                            const curated = this.getCuratedSubjectQuestions();
+                            for (const q of curated) {
+                                if (!this.pool.some(p => p.question === q.question)) {
+                                    this.pool.push(q);
+                                }
+                            }
+                        }
+                    }
                     this.fetching = false;
                     return;
                 }
 
                 try {
-                    // Fetch fresh riddles from Riddles API (free, no key required)
+                    // General Mode: Fetch fresh riddles from Riddles API (free, no key required)
                     const res = await fetch('https://riddles-api.vercel.app/random');
                     if (res.ok) {
                         const data = await res.json();
@@ -477,7 +1194,6 @@
                                     "A Glowworm", "An Ancient Oak", "A Cosmic Cloud",
                                     "A Forest Echo", "A Dewdrop", "A Silver Acorn"
                                 ].filter(d => d.toLowerCase() !== cleanAns.toLowerCase());
-                                // Shuffle distractors and pick 2
                                 distractors.sort(() => Math.random() - 0.5);
                                 const options = [cleanAns, distractors[0], distractors[1]];
                                 options.sort(() => Math.random() - 0.5);
@@ -532,8 +1248,15 @@
             },
 
             async getFreshRiddle() {
-                // Top up online pool in background
-                if (this.pool.length < 3) {
+                // Fast-path for Custom Mode Mathematics: instant zero-latency procedural generation
+                if (quizConfig.mode === 'custom' && quizConfig.subject === 'Mathematics') {
+                    const mathQ = this.generateAdaptiveMathQuestion();
+                    this.askedQuestions.add(mathQ.question);
+                    return mathQ;
+                }
+
+                // Top up pool in background or await if empty
+                if (this.pool.length < 2) {
                     await this.prefetch();
                 } else {
                     this.prefetch();
@@ -547,7 +1270,15 @@
                     }
                 }
 
-                // Fallback to unasked built-in forest riddles
+                // Custom Mode guarantee: NEVER fall back to FOREST_RIDDLES; always serve curated grade/subject bank
+                if (quizConfig.mode === 'custom') {
+                    const curated = this.getCuratedSubjectQuestions();
+                    const pick = curated[0];
+                    this.askedQuestions.add(pick.question);
+                    return pick;
+                }
+
+                // General Mode fallback to unasked built-in forest riddles
                 const available = FOREST_RIDDLES.filter(r => !this.askedQuestions.has(r.question));
                 if (available.length === 0) {
                     this.askedQuestions.clear();
