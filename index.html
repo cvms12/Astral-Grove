@@ -1,0 +1,2108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Astral Grove Explorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #060913;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-title {
+            font-family: 'Cinzel', serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .glow-btn {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            box-shadow: 0 4px 14px 0 rgba(16, 185, 129, 0.39);
+            transition: all 0.2s ease;
+        }
+        .glow-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(16, 185, 129, 0.6);
+        }
+        .glow-btn:active {
+            transform: translateY(0);
+        }
+        .dpad-btn {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            transition: background 0.1s;
+        }
+        .dpad-btn:active {
+            background: rgba(16, 185, 129, 0.4);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between p-3 sm:p-6 bg-gradient-to-b from-[#05070f] via-[#0a1324] to-[#081c15]">
+
+    <!-- Header Section -->
+    <header class="w-full max-w-4xl flex flex-col sm:flex-row items-center justify-between gap-2 mb-3">
+        <div>
+            <div class="flex items-center gap-2">
+                <h1 class="font-title text-2xl sm:text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 via-teal-200 to-indigo-300">
+                    Astral Grove
+                </h1>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-400">Explore cosmic groves, solve starry riddles, and protect your lantern light!</p>
+        </div>
+        
+        <!-- HUD Counters -->
+        <div class="flex items-center gap-2 sm:gap-3 bg-slate-900/80 border border-slate-700/60 px-3 sm:px-4 py-2 rounded-2xl shadow-lg">
+            <div class="flex items-center gap-1.5">
+                <span class="text-base sm:text-lg">⭐</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Level</div>
+                    <div id="level-counter" class="text-xs sm:text-sm font-semibold text-amber-300">1</div>
+                </div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="flex items-center gap-1.5">
+                <span class="text-base sm:text-lg">🌿</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Relics</div>
+                    <div id="relic-counter" class="text-xs sm:text-sm font-semibold text-emerald-400">0 / 6</div>
+                </div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="flex items-center gap-1.5">
+                <span class="text-base sm:text-lg">✨</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Lantern</div>
+                    <div id="light-status" class="text-xs sm:text-sm font-semibold text-indigo-300">100%</div>
+                </div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="flex items-center gap-1.5" title="2 Wrong Answers = Game Over">
+                <span class="text-base sm:text-lg">🛡️</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Strikes</div>
+                    <div id="strikes-status" class="text-xs sm:text-sm font-semibold text-emerald-300">0 / 2</div>
+                </div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <button id="audio-toggle-btn" title="Toggle Sound & Voice" class="p-1.5 sm:p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-emerald-300 border border-slate-600/50 transition cursor-pointer">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Game Canvas Container -->
+    <main class="relative w-full max-w-4xl flex-grow min-h-[380px] sm:min-h-[480px] rounded-2xl overflow-hidden border border-emerald-900/50 shadow-2xl bg-[#040711]">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Discovery Toast / Message Box -->
+        <div id="discovery-banner" class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 w-11/12 max-w-md bg-slate-900/90 border border-emerald-500/40 backdrop-blur-md px-4 py-3 rounded-xl shadow-xl opacity-0 transition-opacity duration-500 text-center">
+            <div id="discovery-title" class="font-title text-sm font-bold text-emerald-300 mb-0.5">Relic Discovered</div>
+            <div id="discovery-text" class="text-xs text-slate-300">You found an ancient star-seed hidden in the moss.</div>
+        </div>
+
+        <!-- Interactive Riddle & Challenge Modal -->
+        <div id="riddle-modal" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center z-20">
+            <div class="w-full max-w-md bg-slate-900/95 border border-indigo-500/50 rounded-2xl p-6 shadow-2xl">
+                <!-- 15-Second Countdown Timer Bar -->
+                <div class="mb-3">
+                    <div class="flex items-center justify-between text-[11px] font-semibold mb-1">
+                        <span class="uppercase tracking-wider text-slate-400">Time Remaining</span>
+                        <span id="riddle-timer-text" class="text-emerald-300">15.0s</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700/60">
+                        <div id="riddle-timer-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-100" style="width: 100%;"></div>
+                    </div>
+                </div>
+
+                <div class="text-3xl mb-2" id="riddle-icon">🔮✨</div>
+                <div class="text-[11px] uppercase tracking-widest text-indigo-300 font-semibold mb-1" id="riddle-subtitle">Forest Guardian Riddle</div>
+                <h3 class="font-title text-lg sm:text-xl font-bold text-emerald-200 mb-3" id="riddle-question">
+                    What shines in the dark sky without ever using batteries?
+                </h3>
+                <p id="riddle-feedback" class="text-xs text-amber-300 min-h-[18px] mb-3"></p>
+                <div id="riddle-options" class="flex flex-col gap-2.5">
+                    <!-- Riddle answer buttons injected here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Overlay Modal for Start / Win / Game Over -->
+        <div id="game-overlay" class="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 text-center z-10 overflow-y-auto">
+            <div id="overlay-emoji" class="text-3xl sm:text-4xl mb-2">🌌🌲👻</div>
+            <h2 id="overlay-title" class="font-title text-xl sm:text-3xl font-bold text-emerald-200 mb-1.5">
+                Welcome to Astral Grove
+            </h2>
+            <p id="overlay-desc" class="text-xs sm:text-sm text-slate-300 max-w-md mb-4 leading-relaxed">
+                Choose your adventure mode below! Solve riddles or subject questions to uncover 6 celestial relics before shadow wisps drain your lantern life!
+            </p>
+
+            <!-- Learning & Challenge Mode Selector -->
+            <div id="mode-selector-box" class="w-full max-w-md bg-slate-900/90 border border-slate-700/80 rounded-2xl p-3.5 sm:p-4 mb-4 text-left shadow-xl">
+                <div class="flex gap-2 mb-3">
+                    <button type="button" id="mode-general-btn" class="flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer">
+                        ✨ All General
+                    </button>
+                    <button type="button" id="mode-custom-btn" class="flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
+                        🎓 Grade & Subject
+                    </button>
+                </div>
+
+                <!-- Custom Grade / Subject / Topic Fields -->
+                <div id="custom-filters" class="hidden space-y-2.5">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label for="grade-select" class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">Grade Level</label>
+                            <select id="grade-select" class="w-full bg-slate-800 border border-slate-600/70 rounded-xl px-2.5 py-2 text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-emerald-400">
+                                <option value="Kindergarten">Kindergarten</option>
+                                <option value="Grade 1">Grade 1</option>
+                                <option value="Grade 2">Grade 2</option>
+                                <option value="Grade 3" selected>Grade 3</option>
+                                <option value="Grade 4">Grade 4</option>
+                                <option value="Grade 5">Grade 5</option>
+                                <option value="Grade 6">Grade 6</option>
+                                <option value="Grade 7">Grade 7</option>
+                                <option value="Grade 8">Grade 8</option>
+                                <option value="High School (Grades 9-12)">High School (9-12)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="subject-select" class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">Subject</label>
+                            <select id="subject-select" class="w-full bg-slate-800 border border-slate-600/70 rounded-xl px-2.5 py-2 text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-emerald-400">
+                                <option value="Science">Science</option>
+                                <option value="Mathematics">Mathematics</option>
+                                <option value="English & Vocabulary">English & Vocabulary</option>
+                                <option value="History & Geography">History & Geography</option>
+                                <option value="Space & Astronomy">Space & Astronomy</option>
+                                <option value="General Knowledge">General Knowledge</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="topic-input" class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">Specific Topic (Optional)</label>
+                        <input id="topic-input" type="text" placeholder="e.g., Solar System, Fractions, Animals, Plants..." class="w-full bg-slate-800 border border-slate-600/70 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
+                    </div>
+                </div>
+                <div id="general-mode-note" class="text-xs text-slate-400 text-center py-1">
+                    Fun nature, space, and mystery riddles for all explorers!
+                </div>
+            </div>
+
+            <button id="start-btn" class="glow-btn text-slate-950 font-semibold px-6 py-3 rounded-xl text-sm sm:text-base cursor-pointer">
+                Begin Exploration
+            </button>
+        </div>
+    </main>
+
+    <!-- Controls Section (Bottom Center outside Canvas) -->
+    <footer class="w-full max-w-4xl mt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center justify-center gap-2">
+            <button id="pulse-btn" class="px-3.5 py-2 rounded-xl bg-indigo-950/80 hover:bg-indigo-900/80 border border-indigo-500/40 text-indigo-200 text-xs sm:text-sm font-medium transition shadow-md cursor-pointer">
+                🔭 Cosmic Pulse (Space)
+            </button>
+            <button id="realm-btn" class="px-3.5 py-2 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/80 border border-emerald-500/40 text-emerald-200 text-xs sm:text-sm font-medium transition shadow-md cursor-pointer">
+                🪐 Shift Realm
+            </button>
+            <button id="reset-btn" class="px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/40 text-slate-300 text-xs sm:text-sm font-medium transition shadow-md cursor-pointer">
+                ↻ New Grove
+            </button>
+        </div>
+
+        <!-- Touch / On-screen D-Pad for Mobile & Tablet -->
+        <div class="flex items-center gap-2 sm:hidden">
+            <button data-dir="left" class="dpad-btn w-11 h-11 rounded-xl flex items-center justify-center text-slate-200 font-bold">◀</button>
+            <div class="flex flex-col gap-1">
+                <button data-dir="up" class="dpad-btn w-11 h-9 rounded-xl flex items-center justify-center text-slate-200 font-bold">▲</button>
+                <button data-dir="down" class="dpad-btn w-11 h-9 rounded-xl flex items-center justify-center text-slate-200 font-bold">▼</button>
+            </div>
+            <button data-dir="right" class="dpad-btn w-11 h-11 rounded-xl flex items-center justify-center text-slate-200 font-bold">▶</button>
+        </div>
+
+        <div class="hidden sm:block text-xs text-slate-400">
+            Use <span class="text-slate-200 font-medium">WASD</span> / <span class="text-slate-200 font-medium">Arrow Keys</span> or <span class="text-slate-200 font-medium">Click/Drag</span> to move
+        </div>
+    </footer>
+
+    <script>
+        // DOM Elements
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const levelCounterEl = document.getElementById('level-counter');
+        const relicCounterEl = document.getElementById('relic-counter');
+        const lightStatusEl = document.getElementById('light-status');
+        const strikesStatusEl = document.getElementById('strikes-status');
+        const overlayEl = document.getElementById('game-overlay');
+        const overlayTitleEl = document.getElementById('overlay-title');
+        const overlayDescEl = document.getElementById('overlay-desc');
+        const startBtn = document.getElementById('start-btn');
+        const pulseBtn = document.getElementById('pulse-btn');
+        const realmBtn = document.getElementById('realm-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const audioToggleBtn = document.getElementById('audio-toggle-btn');
+        const bannerEl = document.getElementById('discovery-banner');
+        const bannerTitleEl = document.getElementById('discovery-title');
+        const bannerTextEl = document.getElementById('discovery-text');
+        const overlayEmojiEl = document.getElementById('overlay-emoji');
+        const riddleModalEl = document.getElementById('riddle-modal');
+        const riddleIconEl = document.getElementById('riddle-icon');
+        const riddleSubtitleEl = document.getElementById('riddle-subtitle');
+        const riddleQuestionEl = document.getElementById('riddle-question');
+        const riddleFeedbackEl = document.getElementById('riddle-feedback');
+        const riddleOptionsEl = document.getElementById('riddle-options');
+        const riddleTimerTextEl = document.getElementById('riddle-timer-text');
+        const riddleTimerBarEl = document.getElementById('riddle-timer-bar');
+        const modeGeneralBtn = document.getElementById('mode-general-btn');
+        const modeCustomBtn = document.getElementById('mode-custom-btn');
+        const customFiltersEl = document.getElementById('custom-filters');
+        const generalModeNoteEl = document.getElementById('general-mode-note');
+        const gradeSelectEl = document.getElementById('grade-select');
+        const subjectSelectEl = document.getElementById('subject-select');
+        const topicInputEl = document.getElementById('topic-input');
+
+        // Active Learning Configuration
+        const quizConfig = {
+            mode: 'general', // 'general' or 'custom'
+            grade: 'Grade 3',
+            subject: 'Science',
+            topic: ''
+        };
+
+        modeGeneralBtn.addEventListener('click', () => {
+            quizConfig.mode = 'general';
+            modeGeneralBtn.className = "flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer";
+            modeCustomBtn.className = "flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer";
+            customFiltersEl.classList.add('hidden');
+            generalModeNoteEl.classList.remove('hidden');
+            RiddleService.resetPool();
+        });
+
+        modeCustomBtn.addEventListener('click', () => {
+            quizConfig.mode = 'custom';
+            modeCustomBtn.className = "flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer";
+            modeGeneralBtn.className = "flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer";
+            customFiltersEl.classList.remove('hidden');
+            generalModeNoteEl.classList.add('hidden');
+            RiddleService.resetPool();
+        });
+
+        // Realm Variations (Atmosphere, Sky, Greenery, and Spirit Themes)
+        const REALMS = [
+            {
+                name: "Starlight Canopy",
+                bgTop: "#0b132b",
+                bgMid: "#061a1e",
+                bgBottom: "#02060a",
+                nebula1: "rgba(99, 102, 241, 0.18)",
+                nebula2: "rgba(16, 185, 129, 0.14)",
+                treeBase: ["#064e3b", "#065f46", "#047857"],
+                foliageAccent: "rgba(52, 211, 153, 0.25)",
+                wispCore: "#f3e8ff",
+                wispGlow: "rgba(192, 132, 252, 0.75)",
+                ghostCount: 4
+            },
+            {
+                name: "Crimson Eclipse",
+                bgTop: "#1f091d",
+                bgMid: "#130b1c",
+                bgBottom: "#050308",
+                nebula1: "rgba(244, 63, 94, 0.18)",
+                nebula2: "rgba(168, 85, 247, 0.14)",
+                treeBase: ["#1e1b4b", "#311042", "#14362b"],
+                foliageAccent: "rgba(251, 113, 133, 0.22)",
+                wispCore: "#ffe4e6",
+                wispGlow: "rgba(244, 63, 94, 0.8)",
+                ghostCount: 5
+            },
+            {
+                name: "Bioluminescent Abyss",
+                bgTop: "#041629",
+                bgMid: "#04242b",
+                bgBottom: "#02080d",
+                nebula1: "rgba(6, 182, 212, 0.2)",
+                nebula2: "rgba(45, 212, 191, 0.15)",
+                treeBase: ["#0f3d3e", "#115e59", "#134e4a"],
+                foliageAccent: "rgba(34, 211, 238, 0.28)",
+                wispCore: "#cffafe",
+                wispGlow: "rgba(56, 189, 248, 0.8)",
+                ghostCount: 5
+            }
+        ];
+
+        // Children-friendly Forest & Cosmic Riddles for Relics and Mystery Chests
+        const FOREST_RIDDLES = [
+            {
+                icon: "🌟🦉",
+                question: "I come out at night without being called, and disappear by day without being stolen. What am I?",
+                options: ["A Twinkling Star", "A Sleepy Squirrel", "A Pine Cone"],
+                answer: 0,
+                hint: "Look way up in the night sky!"
+            },
+            {
+                icon: "🌲🍃",
+                question: "I have rings on the inside, bark on the outside, and birds love to sing in my branches. What am I?",
+                options: ["A Shooting Star", "An Ancient Tree", "A Moonbeam"],
+                answer: 1,
+                hint: "I grow tall in the forest!"
+            },
+            {
+                icon: "🌙✨",
+                question: "I change my shape from a thin banana smile to a big glowing circle every month. What am I?",
+                options: ["A Firefly", "The Moon", "A Cloud"],
+                answer: 1,
+                hint: "I glow brightly next to the stars!"
+            },
+            {
+                icon: "🍄🌈",
+                question: "I wear a spotted cap and pop up in the mossy woods after rain, even though I have no head. What am I?",
+                options: ["A Mushroom", "An Acorn", "A Comets Tail"],
+                answer: 0,
+                hint: "Forest fairies love to sit under me!"
+            },
+            {
+                icon: "🪐💫",
+                question: "I am a giant planet famous for wearing bright, icy rings around my middle. Who am I?",
+                options: ["Mars", "Saturn", "Earth"],
+                answer: 1,
+                hint: "My name starts with the letter S!"
+            }
+        ];
+
+        // Dynamic Online Riddle & Curriculum Question Fetcher
+        const RiddleService = {
+            pool: [],
+            askedQuestions: new Set(),
+            fetching: false,
+
+            resetPool() {
+                this.pool = [];
+                this.askedQuestions.clear();
+            },
+
+            async fetchGeminiCustomQuestions() {
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const topicPart = quizConfig.topic.trim() ? ` focusing on the topic "${quizConfig.topic.trim()}"` : "";
+                const prompt = `Generate 5 fun, engaging, age-appropriate multiple-choice questions for a ${quizConfig.grade} student in the subject "${quizConfig.subject}"${topicPart}. Each question should have 3 distinct options, the 0-based index of the correct answer, a friendly encouraging hint, and a fitting single emoji. Avoid repeating these questions: ${Array.from(this.askedQuestions).slice(-8).join(' | ') || 'none'}.`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "ARRAY",
+                            items: {
+                                type: "OBJECT",
+                                properties: {
+                                    icon: { type: "STRING" },
+                                    question: { type: "STRING" },
+                                    options: {
+                                        type: "ARRAY",
+                                        items: { type: "STRING" }
+                                    },
+                                    answer: { type: "INTEGER" },
+                                    hint: { type: "STRING" }
+                                },
+                                required: ["icon", "question", "options", "answer", "hint"]
+                            }
+                        }
+                    }
+                };
+
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    try {
+                        const res = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        if (res.ok) {
+                            const data = await res.json();
+                            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                            if (text) {
+                                const items = JSON.parse(text);
+                                for (const item of items) {
+                                    if (item.question && Array.isArray(item.options) && item.options.length === 3 && !this.askedQuestions.has(item.question)) {
+                                        this.pool.push({
+                                            icon: item.icon || "🎓✨",
+                                            question: item.question,
+                                            options: item.options,
+                                            answer: Math.min(2, Math.max(0, item.answer)),
+                                            hint: item.hint || "Think carefully about what you learned!"
+                                        });
+                                    }
+                                }
+                                return true;
+                            }
+                        }
+                    } catch (e) {
+                        // Retry with exponential backoff
+                    }
+                    await new Promise(r => setTimeout(r, Math.pow(2, attempt) * 1000));
+                }
+                return false;
+            },
+
+            async prefetch() {
+                if (this.fetching) return;
+                this.fetching = true;
+
+                if (quizConfig.mode === 'custom') {
+                    await this.fetchGeminiCustomQuestions();
+                    this.fetching = false;
+                    return;
+                }
+
+                try {
+                    // Fetch fresh riddles from Riddles API (free, no key required)
+                    const res = await fetch('https://riddles-api.vercel.app/random');
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.riddle && data.answer && !this.askedQuestions.has(data.riddle)) {
+                            const cleanAns = data.answer.replace(/^(a |an |the )/i, '').trim();
+                            if (cleanAns.length > 1 && cleanAns.length < 36 && data.riddle.length < 180) {
+                                const distractors = [
+                                    "A Shooting Star", "A Whispering Leaf", "A Moonbeam",
+                                    "A Glowworm", "An Ancient Oak", "A Cosmic Cloud",
+                                    "A Forest Echo", "A Dewdrop", "A Silver Acorn"
+                                ].filter(d => d.toLowerCase() !== cleanAns.toLowerCase());
+                                // Shuffle distractors and pick 2
+                                distractors.sort(() => Math.random() - 0.5);
+                                const options = [cleanAns, distractors[0], distractors[1]];
+                                options.sort(() => Math.random() - 0.5);
+                                const answerIdx = options.indexOf(cleanAns);
+
+                                this.pool.push({
+                                    icon: "🔮🌌",
+                                    question: data.riddle,
+                                    options,
+                                    answer: answerIdx,
+                                    hint: `Starts with "${cleanAns.charAt(0).toUpperCase()}" and has ${cleanAns.length} letters!`
+                                });
+                            }
+                        }
+                    }
+                } catch (e) {
+                    // Fallback gracefully to local + trivia pools if offline
+                }
+
+                try {
+                    // Also fetch child-friendly nature/science questions from Open Trivia DB (free, no key)
+                    const otdb = await fetch('https://opentdb.com/api.php?amount=4&category=17&difficulty=easy&type=multiple');
+                    if (otdb.ok) {
+                        const json = await otdb.json();
+                        if (json.results) {
+                            const decodeHTML = (str) => {
+                                const txt = document.createElement('textarea');
+                                txt.innerHTML = str;
+                                return txt.value;
+                            };
+                            for (const item of json.results) {
+                                const q = decodeHTML(item.question);
+                                const correct = decodeHTML(item.correct_answer);
+                                if (!this.askedQuestions.has(q) && q.length < 160 && correct.length < 32) {
+                                    const wrongs = item.incorrect_answers.map(decodeHTML).slice(0, 2);
+                                    const options = [correct, ...wrongs].sort(() => Math.random() - 0.5);
+                                    this.pool.push({
+                                        icon: "🪐🌿",
+                                        question: q,
+                                        options,
+                                        answer: options.indexOf(correct),
+                                        hint: `Think about nature & space! Starts with "${correct.charAt(0)}".`
+                                    });
+                                }
+                            }
+                        }
+                    }
+                } catch (e) {
+                    // Ignore network errors silently
+                }
+                this.fetching = false;
+            },
+
+            async getFreshRiddle() {
+                // Top up online pool in background
+                if (this.pool.length < 3) {
+                    await this.prefetch();
+                } else {
+                    this.prefetch();
+                }
+
+                while (this.pool.length > 0) {
+                    const candidate = this.pool.shift();
+                    if (!this.askedQuestions.has(candidate.question)) {
+                        this.askedQuestions.add(candidate.question);
+                        return candidate;
+                    }
+                }
+
+                // Fallback to unasked built-in forest riddles
+                const available = FOREST_RIDDLES.filter(r => !this.askedQuestions.has(r.question));
+                if (available.length === 0) {
+                    this.askedQuestions.clear();
+                    const pick = FOREST_RIDDLES[Math.floor(Math.random() * FOREST_RIDDLES.length)];
+                    this.askedQuestions.add(pick.question);
+                    return pick;
+                }
+                const pick = available[Math.floor(Math.random() * available.length)];
+                this.askedQuestions.add(pick.question);
+                return pick;
+            }
+        };
+
+        // Lore snippets for discovery items
+        const RELIC_LORE = [
+            { title: "Starlight Fern", desc: "Leaves that drink sparkling starlight from distant nebulae.", shape: "fern" },
+            { title: "Whispering Compass", desc: "A mossy astrolabe pointing toward friendly constellations.", shape: "ring" },
+            { title: "Moon-Dew Amber", desc: "Golden tree sap holding a tiny, swirling galaxy inside.", shape: "orb" },
+            { title: "Twilight Lantern", desc: "An enchanted lantern flickering with cozy, starry glow.", shape: "diamond" },
+            { title: "Void Blossom", desc: "A nocturnal flower that blooms only under shooting stars.", shape: "star" },
+            { title: "Heart of the Grove", desc: "A crystalline seed connecting earth's greenery and the deep sky.", shape: "crystal" }
+        ];
+
+        // Procedural Sound & Children-Friendly Voice Engine (Tone.js + Free Browser Web Speech API)
+        const SoundEngine = {
+            initialized: false,
+            muted: false,
+            ambientDrone: null,
+            chimeSynth: null,
+            pulseSynth: null,
+            ghostSynth: null,
+            lastGhostSound: 0,
+            lastSpokenAt: 0,
+            lastSpokenKey: "",
+
+            async init() {
+                if (this.initialized) {
+                    if (Tone.context.state !== 'running') await Tone.start();
+                    return;
+                }
+                try {
+                    await Tone.start();
+                    
+                    const reverb = new Tone.Reverb({ decay: 4.5, wet: 0.45 }).toDestination();
+
+                    this.ambientDrone = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: "sine" },
+                        envelope: { attack: 2.5, decay: 1, sustain: 0.8, release: 3 }
+                    }).connect(reverb);
+                    this.ambientDrone.volume.value = -22;
+
+                    this.chimeSynth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: "triangle" },
+                        envelope: { attack: 0.02, decay: 0.8, sustain: 0.1, release: 1.5 }
+                    }).connect(reverb);
+                    this.chimeSynth.volume.value = -8;
+
+                    this.pulseSynth = new Tone.MembraneSynth({
+                        pitchDecay: 0.08,
+                        octaves: 4,
+                        oscillator: { type: "sine" },
+                        envelope: { attack: 0.01, decay: 0.9, sustain: 0, release: 0.8 }
+                    }).connect(reverb);
+                    this.pulseSynth.volume.value = -10;
+
+                    this.ghostSynth = new Tone.AMSynth({
+                        harmonicity: 2.5,
+                        oscillator: { type: "sine" },
+                        envelope: { attack: 0.3, decay: 0.4, sustain: 0.2, release: 0.8 }
+                    }).connect(reverb);
+                    this.ghostSynth.volume.value = -14;
+
+                    this.initialized = true;
+                    this.startAmbientLoop();
+                } catch (e) {
+                    console.warn("Audio initialization deferred:", e);
+                }
+            },
+
+            startAmbientLoop() {
+                const chords = [
+                    ["D3", "A3", "F4"],
+                    ["C3", "G3", "E4"],
+                    ["Bb2", "F3", "D4"],
+                    ["A2", "E3", "C4"]
+                ];
+                let step = 0;
+                setInterval(() => {
+                    if (!this.muted && this.initialized && gameState.running) {
+                        this.ambientDrone.triggerAttackRelease(chords[step % chords.length], "4m");
+                        step++;
+                    }
+                }, 7000);
+            },
+
+            playDiscovery() {
+                if (!this.initialized || this.muted) return;
+                const now = Tone.now();
+                this.chimeSynth.triggerAttackRelease("E5", "8n", now);
+                this.chimeSynth.triggerAttackRelease("G5", "8n", now + 0.12);
+                this.chimeSynth.triggerAttackRelease("B5", "8n", now + 0.24);
+                this.chimeSynth.triggerAttackRelease("E6", "2n", now + 0.36);
+            },
+
+            playShrine() {
+                if (!this.initialized || this.muted) return;
+                const now = Tone.now();
+                this.chimeSynth.triggerAttackRelease(["C4", "G4", "D5"], "2n", now);
+            },
+
+            playBerry() {
+                if (!this.initialized || this.muted) return;
+                const now = Tone.now();
+                this.chimeSynth.triggerAttackRelease("G5", "16n", now);
+                this.chimeSynth.triggerAttackRelease("C6", "8n", now + 0.08);
+            },
+
+            playGameOver() {
+                if (!this.initialized || this.muted) return;
+                const now = Tone.now();
+                this.chimeSynth.triggerAttackRelease("E4", "4n", now);
+                this.chimeSynth.triggerAttackRelease("D4", "4n", now + 0.25);
+                this.chimeSynth.triggerAttackRelease("C4", "2n", now + 0.5);
+            },
+
+            playPulse() {
+                if (!this.initialized || this.muted) return;
+                this.pulseSynth.triggerAttackRelease("C2", "2n");
+            },
+
+            playGhostWhisper() {
+                if (!this.initialized || this.muted) return;
+                const now = Date.now();
+                if (now - this.lastGhostSound > 1600) {
+                    this.lastGhostSound = now;
+                    this.ghostSynth.triggerAttackRelease("F3", "4n");
+                }
+            },
+
+            // Children-friendly expressive narration with smart pacing (prevents continuous chatter)
+            speak(text, mood = "wonder", priority = "normal", eventKey = "") {
+                if (this.muted || !('speechSynthesis' in window)) return;
+                const now = Date.now();
+
+                // Enforce smart cooldowns so the voice only speaks at key moments and never loops/spams
+                if (priority !== "high") {
+                    if (window.speechSynthesis.speaking) return; // Never interrupt ongoing speech for low/normal events
+                    if (now - this.lastSpokenAt < 5500) return;  // Minimum 5.5s calm pause between normal remarks
+                    if (eventKey && this.lastSpokenKey === eventKey && now - this.lastSpokenAt < 18000) return;
+                }
+
+                try {
+                    if (priority === "high") {
+                        window.speechSynthesis.cancel();
+                    }
+                    this.lastSpokenAt = now;
+                    if (eventKey) this.lastSpokenKey = eventKey;
+
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    const voices = window.speechSynthesis.getVoices();
+                    
+                    const preferred = voices.find(v =>
+                        v.lang.startsWith('en') &&
+                        (v.name.includes('Samantha') || v.name.includes('Karen') || v.name.includes('Victoria') || v.name.includes('Google UK English Female') || v.name.includes('Microsoft Zira') || v.name.includes('Natural'))
+                    ) || voices.find(v => v.lang.startsWith('en'));
+
+                    if (preferred) utterance.voice = preferred;
+
+                    const expressions = {
+                        wonder: { pitch: 1.24, rate: 1.02 },
+                        excited: { pitch: 1.35, rate: 1.08 },
+                        gentle: { pitch: 1.15, rate: 0.96 },
+                        spooky: { pitch: 1.06, rate: 0.92 },
+                        celebrate: { pitch: 1.38, rate: 1.06 }
+                    };
+
+                    const tone = expressions[mood] || expressions.wonder;
+                    utterance.pitch = tone.pitch;
+                    utterance.rate = tone.rate;
+                    utterance.volume = 0.95;
+
+                    window.speechSynthesis.speak(utterance);
+                } catch (e) {
+                    // Fail silently if speech synthesis is restricted
+                }
+            },
+
+            toggleMute() {
+                this.muted = !this.muted;
+                audioToggleBtn.textContent = this.muted ? "🔇" : "🔊";
+                if (this.muted && 'speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                }
+            }
+        };
+
+        // Preload voices when available
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.getVoices();
+            window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+        }
+
+        // Game State
+        let gameState = {
+            running: false,
+            pausedForRiddle: false,
+            level: 1,
+            wrongAttempts: 0,
+            maxWrongAttempts: 2,
+            width: 800,
+            height: 500,
+            time: 0,
+            realmIndex: 0,
+            player: {
+                x: 400,
+                y: 250,
+                radius: 10,
+                speed: 3.3,
+                lightRadius: 155,
+                energy: 100,
+                vx: 0,
+                vy: 0,
+                trail: []
+            },
+            keys: {},
+            pointerTarget: null,
+            stars: [],
+            shootingStars: [],
+            trees: [],
+            ferns: [],
+            shrines: [],
+            relics: [],
+            berries: [],
+            chests: [],
+            vortexes: [],
+            runes: [],
+            meteors: [],
+            ghosts: [],
+            particles: [],
+            pulseRadius: 0,
+            pulseActive: false,
+            foundCount: 0,
+            bannerTimeout: null
+        };
+
+        // Responsive Canvas Sizing
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            if (!container) return;
+            const rect = container.getBoundingClientRect();
+            const prevW = gameState.width || rect.width;
+            const prevH = gameState.height || rect.height;
+
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            gameState.width = rect.width;
+            gameState.height = rect.height;
+
+            if (prevW > 0 && prevH > 0) {
+                const scaleX = gameState.width / prevW;
+                const scaleY = gameState.height / prevH;
+                gameState.player.x = Math.min(Math.max(20, gameState.player.x * scaleX), gameState.width - 20);
+                gameState.player.y = Math.min(Math.max(20, gameState.player.y * scaleY), gameState.height - 20);
+            }
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Show non-blocking discovery banner & trigger expressive voice narration
+        function showBanner(title, text, narrate = false, spokenText = null, mood = "wonder", priority = "normal", eventKey = "") {
+            bannerTitleEl.textContent = title;
+            bannerTextEl.textContent = text;
+            bannerEl.classList.remove('opacity-0');
+            
+            if (narrate) {
+                SoundEngine.speak(spokenText || `${title}! ${text}`, mood, priority, eventKey);
+            }
+
+            if (gameState.bannerTimeout) clearTimeout(gameState.bannerTimeout);
+            gameState.bannerTimeout = setTimeout(() => {
+                bannerEl.classList.add('opacity-0');
+            }, 4600);
+        }
+
+        // Initialize procedural world (Sky stars, Greenery trees, Shrines, Relics, Berries, Riddle Chests, Haunted wisps)
+        function initWorld(keepLevelProgress = false) {
+            resizeCanvas();
+            const w = gameState.width;
+            const h = gameState.height;
+            const realm = REALMS[gameState.realmIndex];
+
+            if (!keepLevelProgress) {
+                gameState.level = 1;
+                gameState.wrongAttempts = 0;
+            }
+
+            const lvl = gameState.level;
+
+            gameState.player.x = w / 2;
+            gameState.player.y = h / 2;
+            gameState.player.energy = 100;
+            gameState.player.trail = [];
+            gameState.foundCount = 0;
+            gameState.pausedForRiddle = false;
+            gameState.pulseActive = false;
+            gameState.pulseRadius = 0;
+            riddleModalEl.classList.add('hidden');
+            RiddleService.prefetch();
+            updateHUD();
+
+            // 1. Cosmic Sky: Deep Starfield & Nebulae
+            gameState.stars = [];
+            const starCount = Math.floor((w * h) / 3800);
+            const starColors = ["#ffffff", "#bae6fd", "#ddd6fe", "#fde68a", "#a7f3d0"];
+            for (let i = 0; i < starCount; i++) {
+                gameState.stars.push({
+                    x: Math.random() * w,
+                    y: Math.random() * h,
+                    size: Math.random() * 2 + 0.4,
+                    alpha: Math.random() * 0.85 + 0.15,
+                    twinkleSpeed: Math.random() * 0.04 + 0.01,
+                    color: starColors[Math.floor(Math.random() * starColors.length)]
+                });
+            }
+            gameState.shootingStars = [];
+
+            // 2. Lush Greenery: Ancient Trees & Glowing Ferns
+            gameState.trees = [];
+            const treeCount = Math.floor((w * h) / 14500);
+            for (let i = 0; i < treeCount; i++) {
+                let tx, ty;
+                do {
+                    tx = Math.random() * (w - 40) + 20;
+                    ty = Math.random() * (h - 40) + 20;
+                } while (Math.hypot(tx - w / 2, ty - h / 2) < 65);
+
+                gameState.trees.push({
+                    x: tx,
+                    y: ty,
+                    radius: Math.random() * 18 + 14,
+                    swayOffset: Math.random() * Math.PI * 2,
+                    hueIndex: Math.floor(Math.random() * realm.treeBase.length)
+                });
+            }
+
+            // 2b. Glowing Forest Ferns
+            gameState.ferns = [];
+            const fernCount = Math.floor((w * h) / 9000);
+            for (let i = 0; i < fernCount; i++) {
+                gameState.ferns.push({
+                    x: Math.random() * (w - 30) + 15,
+                    y: Math.random() * (h - 30) + 15,
+                    size: Math.random() * 10 + 8,
+                    angle: (Math.random() - 0.5) * 0.4
+                });
+            }
+
+            // 3. Astral Shrines (Lantern Light Sanctuaries)
+            gameState.shrines = [];
+            for (let i = 0; i < 2; i++) {
+                let sx, sy;
+                do {
+                    sx = Math.random() * (w - 100) + 50;
+                    sy = Math.random() * (h - 100) + 50;
+                } while (Math.hypot(sx - w / 2, sy - h / 2) < 110);
+
+                gameState.shrines.push({
+                    x: sx,
+                    y: sy,
+                    activated: false,
+                    pulsePhase: Math.random() * Math.PI * 2
+                });
+            }
+
+            // 4. Hidden Discovery Relics (More riddles as levels increase!)
+            gameState.relics = [];
+            for (let i = 0; i < RELIC_LORE.length; i++) {
+                let rx, ry;
+                do {
+                    rx = Math.random() * (w - 70) + 35;
+                    ry = Math.random() * (h - 70) + 35;
+                } while (Math.hypot(rx - w / 2, ry - h / 2) < 95);
+
+                const riddleRequired = lvl >= 3 ? true : (lvl === 2 ? i % 3 !== 0 : i % 2 === 1);
+
+                gameState.relics.push({
+                    x: rx,
+                    y: ry,
+                    found: false,
+                    hasRiddle: riddleRequired,
+                    lore: RELIC_LORE[i],
+                    pulsePhase: Math.random() * Math.PI * 2
+                });
+            }
+
+            // 4b. Glowing Star-Berries (Fun quick collectibles that restore +18% lantern life)
+            gameState.berries = [];
+            for (let i = 0; i < 6; i++) {
+                gameState.berries.push({
+                    x: Math.random() * (w - 60) + 30,
+                    y: Math.random() * (h - 60) + 30,
+                    collected: false,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+
+            // 4c. Cosmic Mystery Chests (Trigger bonus riddles!)
+            gameState.chests = [];
+            const chestCount = Math.min(4, 1 + lvl);
+            for (let i = 0; i < chestCount; i++) {
+                let cx, cy;
+                do {
+                    cx = Math.random() * (w - 80) + 40;
+                    cy = Math.random() * (h - 80) + 40;
+                } while (Math.hypot(cx - w / 2, cy - h / 2) < 120);
+
+                gameState.chests.push({
+                    x: cx,
+                    y: cy,
+                    opened: false,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+
+            // 4d. Swirling Shadow Vortexes (Scales with Level)
+            gameState.vortexes = [];
+            const vortexCount = Math.min(4, 1 + lvl);
+            for (let i = 0; i < vortexCount; i++) {
+                let vx, vy;
+                do {
+                    vx = Math.random() * (w - 120) + 60;
+                    vy = Math.random() * (h - 120) + 60;
+                } while (Math.hypot(vx - w / 2, vy - h / 2) < 145);
+
+                gameState.vortexes.push({
+                    x: vx,
+                    y: vy,
+                    radius: 24 + Math.min(8, lvl * 2),
+                    angle: Math.random() * Math.PI * 2
+                });
+            }
+
+            // 4e. Starlight Sequence Runes (Scales from 3 to 5 runes on higher levels!)
+            gameState.runes = [];
+            const runeTotal = Math.min(5, 2 + lvl);
+            for (let i = 1; i <= runeTotal; i++) {
+                let rx, ry;
+                do {
+                    rx = Math.random() * (w - 90) + 45;
+                    ry = Math.random() * (h - 90) + 45;
+                } while (Math.hypot(rx - w / 2, ry - h / 2) < 90);
+
+                gameState.runes.push({
+                    step: i,
+                    x: rx,
+                    y: ry,
+                    lit: false
+                });
+            }
+
+            // 4f. Drifting Astral Meteorites (New Level Challenge: dodge glowing falling stars!)
+            gameState.meteors = [];
+            const meteorCount = lvl >= 2 ? Math.min(5, lvl) : 1;
+            for (let i = 0; i < meteorCount; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 1.4 + lvl * 0.25;
+                gameState.meteors.push({
+                    x: Math.random() < 0.5 ? 25 : w - 25,
+                    y: Math.random() * (h - 50) + 25,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd,
+                    radius: 9
+                });
+            }
+
+            // 5. Haunted Spectral Wisps (Scales with Level)
+            gameState.ghosts = [];
+            const totalGhosts = realm.ghostCount + (lvl - 1);
+            for (let i = 0; i < totalGhosts; i++) {
+                let gx, gy;
+                do {
+                    gx = Math.random() * (w - 60) + 30;
+                    gy = Math.random() * (h - 60) + 30;
+                } while (Math.hypot(gx - w / 2, gy - h / 2) < 150);
+
+                gameState.ghosts.push({
+                    x: gx,
+                    y: gy,
+                    radius: 12,
+                    vx: (Math.random() - 0.5) * (1.4 + lvl * 0.15),
+                    vy: (Math.random() - 0.5) * (1.4 + lvl * 0.15),
+                    phase: Math.random() * Math.PI * 2,
+                    history: []
+                });
+            }
+
+            // 6. Floating Fireflies & Spores
+            gameState.particles = [];
+            for (let i = 0; i < 38; i++) {
+                gameState.particles.push({
+                    x: Math.random() * w,
+                    y: Math.random() * h,
+                    vx: (Math.random() - 0.5) * 0.45,
+                    vy: (Math.random() - 0.5) * 0.45,
+                    size: Math.random() * 2 + 0.8
+                });
+            }
+        }
+
+        function updateHUD() {
+            levelCounterEl.textContent = `${gameState.level}`;
+            relicCounterEl.textContent = `${gameState.foundCount} / ${RELIC_LORE.length}`;
+            const energyPct = Math.max(0, Math.round(gameState.player.energy));
+            lightStatusEl.textContent = `${energyPct}%`;
+            if (energyPct <= 25) {
+                lightStatusEl.className = "text-xs sm:text-sm font-semibold text-rose-400 animate-pulse";
+            } else if (energyPct <= 55) {
+                lightStatusEl.className = "text-xs sm:text-sm font-semibold text-amber-300";
+            } else {
+                lightStatusEl.className = "text-xs sm:text-sm font-semibold text-indigo-300";
+            }
+
+            strikesStatusEl.textContent = `${gameState.wrongAttempts} / ${gameState.maxWrongAttempts}`;
+            if (gameState.wrongAttempts >= 1) {
+                strikesStatusEl.className = "text-xs sm:text-sm font-semibold text-rose-400 animate-pulse";
+            } else {
+                strikesStatusEl.className = "text-xs sm:text-sm font-semibold text-emerald-300";
+            }
+        }
+
+        let riddleTimerInterval = null;
+
+        function clearRiddleTimer() {
+            if (riddleTimerInterval) {
+                clearInterval(riddleTimerInterval);
+                riddleTimerInterval = null;
+            }
+        }
+
+        // Open Interactive Riddle Challenge Modal (fetches fresh online riddle or grade/subject question every time!)
+        async function openRiddleChallenge(subtitle, onSolvedCallback) {
+            clearRiddleTimer();
+            gameState.pausedForRiddle = true;
+            gameState.keys = {};
+            gameState.pointerTarget = null;
+
+            const isCustom = quizConfig.mode === 'custom';
+            const activeSubtitle = isCustom
+                ? `${quizConfig.grade} • ${quizConfig.subject}${quizConfig.topic.trim() ? ' (' + quizConfig.topic.trim() + ')' : ''}`
+                : subtitle;
+
+            riddleIconEl.textContent = isCustom ? "🎓✨" : "🔮✨";
+            riddleSubtitleEl.textContent = activeSubtitle;
+            riddleQuestionEl.textContent = isCustom
+                ? `Preparing a ${quizConfig.grade} ${quizConfig.subject} challenge...`
+                : "Summoning a fresh cosmic riddle...";
+            riddleFeedbackEl.textContent = "";
+            riddleOptionsEl.innerHTML = "";
+            riddleTimerTextEl.textContent = "15.0s";
+            riddleTimerTextEl.className = "text-emerald-300";
+            riddleTimerBarEl.style.width = "100%";
+            riddleTimerBarEl.className = "h-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-100";
+            riddleModalEl.classList.remove('hidden');
+
+            const riddle = await RiddleService.getFreshRiddle();
+
+            riddleIconEl.textContent = riddle.icon;
+            riddleQuestionEl.textContent = riddle.question;
+            riddleOptionsEl.innerHTML = "";
+
+            SoundEngine.speak(
+                isCustom ? `Challenge time! ${riddle.question}` : `Ooh, a riddle! ${riddle.question}`,
+                "wonder",
+                "high",
+                "riddle_open"
+            );
+
+            let resolved = false;
+            const totalDuration = 15000;
+            const startTime = Date.now();
+
+            riddleTimerInterval = setInterval(() => {
+                if (resolved || !gameState.pausedForRiddle) {
+                    clearRiddleTimer();
+                    return;
+                }
+                const elapsed = Date.now() - startTime;
+                const remaining = Math.max(0, totalDuration - elapsed);
+                const pct = (remaining / totalDuration) * 100;
+
+                riddleTimerTextEl.textContent = `${(remaining / 1000).toFixed(1)}s`;
+                riddleTimerBarEl.style.width = `${pct}%`;
+
+                if (remaining <= 4000) {
+                    riddleTimerTextEl.className = "text-rose-400 animate-pulse";
+                    riddleTimerBarEl.className = "h-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-100";
+                } else if (remaining <= 8000) {
+                    riddleTimerTextEl.className = "text-amber-300";
+                    riddleTimerBarEl.className = "h-full bg-gradient-to-r from-amber-400 to-yellow-300 transition-all duration-100";
+                }
+
+                if (remaining <= 0) {
+                    resolved = true;
+                    clearRiddleTimer();
+                    gameState.wrongAttempts++;
+                    updateHUD();
+
+                    const correctText = riddle.options[riddle.answer];
+                    riddleFeedbackEl.textContent = `Time's up! Answer revealed: ${correctText} (Strike ${gameState.wrongAttempts}/${gameState.maxWrongAttempts})`;
+                    SoundEngine.playGhostWhisper();
+
+                    if (gameState.wrongAttempts >= gameState.maxWrongAttempts) {
+                        setTimeout(() => {
+                            triggerGameOver("You reached 2 wrong answers/timeouts! Keep practicing and try again!");
+                        }, 1600);
+                        return;
+                    }
+
+                    SoundEngine.speak(
+                        `Time is up! The answer is ${correctText}. Careful, you have 1 strike left!`,
+                        "gentle",
+                        "high",
+                        "riddle_timeout"
+                    );
+                    setTimeout(() => {
+                        riddleModalEl.classList.add('hidden');
+                        gameState.pausedForRiddle = false;
+                        gameState.player.energy = Math.max(0, gameState.player.energy - 12);
+                        updateHUD();
+                        if (gameState.player.energy <= 0) {
+                            triggerGameOver();
+                        } else {
+                            showBanner(
+                                `Time's Up! (Strike ${gameState.wrongAttempts}/2)`,
+                                `Answer revealed: ${correctText}`,
+                                false
+                            );
+                        }
+                    }, 1800);
+                }
+            }, 100);
+
+            riddle.options.forEach((optText, index) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-indigo-900/70 border border-slate-600/60 hover:border-indigo-400 text-slate-100 text-sm font-medium transition cursor-pointer";
+                btn.textContent = optText;
+                btn.addEventListener('click', () => {
+                    if (resolved) return;
+                    resolved = true;
+                    clearRiddleTimer();
+
+                    if (index === riddle.answer) {
+                        btn.classList.add('border-emerald-400', 'bg-emerald-950/70', 'text-emerald-200');
+                        riddleModalEl.classList.add('hidden');
+                        gameState.pausedForRiddle = false;
+                        onSolvedCallback();
+                    } else {
+                        // 1 incorrect attempt reveals the answer immediately; 2 total incorrect attempts triggers Game Over!
+                        gameState.wrongAttempts++;
+                        updateHUD();
+
+                        btn.classList.add('border-rose-500', 'bg-rose-950/70', 'text-rose-200');
+                        const allBtns = riddleOptionsEl.querySelectorAll('button');
+                        if (allBtns[riddle.answer]) {
+                            allBtns[riddle.answer].classList.add('border-emerald-400', 'bg-emerald-950/80', 'text-emerald-200', 'font-bold');
+                        }
+
+                        const correctText = riddle.options[riddle.answer];
+                        riddleFeedbackEl.textContent = `Incorrect! The right answer is: ${correctText} (Strike ${gameState.wrongAttempts}/${gameState.maxWrongAttempts})`;
+                        SoundEngine.playGhostWhisper();
+
+                        if (gameState.wrongAttempts >= gameState.maxWrongAttempts) {
+                            SoundEngine.speak(
+                                `Oops! The right answer was ${correctText}. That's 2 strikes, so it's game over!`,
+                                "gentle",
+                                "high",
+                                "riddle_gameover"
+                            );
+                            setTimeout(() => {
+                                triggerGameOver(`You missed 2 questions! The last answer was "${correctText}".`);
+                            }, 1800);
+                        } else {
+                            SoundEngine.speak(
+                                `Not quite! The right answer is ${correctText}. Watch out, 1 more wrong answer means game over!`,
+                                "gentle",
+                                "high",
+                                "riddle_reveal"
+                            );
+                            setTimeout(() => {
+                                riddleModalEl.classList.add('hidden');
+                                gameState.pausedForRiddle = false;
+                                onSolvedCallback(true);
+                            }, 2000);
+                        }
+                    }
+                });
+                riddleOptionsEl.appendChild(btn);
+            });
+        }
+
+        // Trigger Game Over when Lantern Life reaches 0% or 2 incorrect answers occur
+        function triggerGameOver(customReason = null) {
+            clearRiddleTimer();
+            gameState.running = false;
+            gameState.pausedForRiddle = false;
+            riddleModalEl.classList.add('hidden');
+            SoundEngine.playGameOver();
+
+            overlayEmojiEl.textContent = "🕯️🌑👻";
+            overlayTitleEl.textContent = `Game Over — Level ${gameState.level}`;
+            overlayDescEl.textContent = customReason || `Oh no! The shadow wisps and dark hazards drained your lantern light on Level ${gameState.level}! You discovered ${gameState.foundCount} out of ${RELIC_LORE.length} relics.`;
+            startBtn.textContent = "Restart Adventure";
+            overlayEl.classList.remove('hidden');
+
+            if (!customReason) {
+                SoundEngine.speak(
+                    "Oh no! Your lantern light reached zero! Press Restart Adventure to light it back up and try again!",
+                    "gentle",
+                    "high",
+                    "gameover"
+                );
+            }
+        }
+
+        // Input Handlers
+        window.addEventListener('keydown', (e) => {
+            gameState.keys[e.key.toLowerCase()] = true;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                triggerCosmicPulse();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            gameState.keys[e.key.toLowerCase()] = false;
+        });
+
+        function handlePointer(e) {
+            if (!gameState.running) return;
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            gameState.pointerTarget = {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            SoundEngine.init();
+            handlePointer(e);
+        });
+        canvas.addEventListener('mousemove', (e) => {
+            if (e.buttons === 1) handlePointer(e);
+        });
+        canvas.addEventListener('mouseup', () => {
+            gameState.pointerTarget = null;
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            SoundEngine.init();
+            handlePointer(e);
+        }, { passive: true });
+        canvas.addEventListener('touchmove', (e) => {
+            handlePointer(e);
+        }, { passive: true });
+        canvas.addEventListener('touchend', () => {
+            gameState.pointerTarget = null;
+        });
+
+        document.querySelectorAll('.dpad-btn').forEach(btn => {
+            const dir = btn.dataset.dir;
+            const keyMap = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' };
+            const setKey = (val) => { gameState.keys[keyMap[dir]] = val; };
+
+            btn.addEventListener('mousedown', () => setKey(true));
+            btn.addEventListener('mouseup', () => setKey(false));
+            btn.addEventListener('mouseleave', () => setKey(false));
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); setKey(true); });
+            btn.addEventListener('touchend', (e) => { e.preventDefault(); setKey(false); });
+        });
+
+        // Button Actions
+        audioToggleBtn.addEventListener('click', async () => {
+            await SoundEngine.init();
+            SoundEngine.toggleMute();
+        });
+
+        pulseBtn.addEventListener('click', async () => {
+            await SoundEngine.init();
+            triggerCosmicPulse();
+        });
+
+        startBtn.addEventListener('click', async () => {
+            await SoundEngine.init();
+            // Capture latest grade, subject, and topic choices before starting
+            quizConfig.grade = gradeSelectEl.value;
+            quizConfig.subject = subjectSelectEl.value;
+            quizConfig.topic = topicInputEl.value;
+            RiddleService.resetPool();
+
+            overlayEl.classList.add('hidden');
+            overlayEmojiEl.textContent = "🌌🌲👻";
+            initWorld();
+            gameState.running = true;
+
+            const startMsg = quizConfig.mode === 'custom'
+                ? `Welcome to Astral Grove! Get ready for ${quizConfig.grade} ${quizConfig.subject} challenges!`
+                : `Welcome to Astral Grove! Explore the starry forest, light the runes, and solve riddles!`;
+
+            SoundEngine.speak(
+                startMsg,
+                "wonder",
+                "high",
+                "welcome"
+            );
+        });
+
+        realmBtn.addEventListener('click', async () => {
+            await SoundEngine.init();
+            gameState.realmIndex = (gameState.realmIndex + 1) % REALMS.length;
+            overlayEl.classList.add('hidden');
+            overlayEmojiEl.textContent = "🌌🌲👻";
+            initWorld();
+            gameState.running = true;
+            const realmName = REALMS[gameState.realmIndex].name;
+            showBanner(
+                `Sky Shifted: ${realmName}`,
+                "New constellations, riddles, and mysteries emerge from the mist.",
+                true,
+                `Whoa! Look how magical the ${realmName} looks now!`,
+                "excited",
+                "high",
+                "realm_shift"
+            );
+        });
+
+        resetBtn.addEventListener('click', async () => {
+            await SoundEngine.init();
+            gameState.running = false;
+            gameState.pausedForRiddle = false;
+            riddleModalEl.classList.add('hidden');
+            overlayEmojiEl.textContent = "🌌🌲👻";
+            overlayTitleEl.textContent = "Configure Your Grove";
+            overlayDescEl.textContent = "Keep your current settings or switch between All General riddles and a specific Grade, Subject & Topic!";
+            startBtn.textContent = "Enter New Grove";
+            overlayEl.classList.remove('hidden');
+        });
+
+        // Trigger Cosmic Pulse (Reveals relics and pushes away wisps)
+        function triggerCosmicPulse() {
+            if (!gameState.running || gameState.pausedForRiddle || gameState.pulseActive) return;
+            gameState.pulseActive = true;
+            gameState.pulseRadius = 15;
+            SoundEngine.playPulse();
+
+            for (let g of gameState.ghosts) {
+                const dist = Math.hypot(g.x - gameState.player.x, g.y - gameState.player.y);
+                if (dist < 220 && dist > 0) {
+                    const angle = Math.atan2(g.y - gameState.player.y, g.x - gameState.player.x);
+                    g.vx = Math.cos(angle) * 4.5;
+                    g.vy = Math.sin(angle) * 4.5;
+                }
+            }
+        }
+
+        // Game Simulation Update
+        function update() {
+            gameState.time += 0.02;
+
+            // Spawn occasional shooting star
+            if (Math.random() < 0.012 && gameState.shootingStars.length < 2) {
+                gameState.shootingStars.push({
+                    x: Math.random() * gameState.width,
+                    y: Math.random() * (gameState.height * 0.4),
+                    vx: (Math.random() * 4 + 3) * (Math.random() < 0.5 ? 1 : -1),
+                    vy: Math.random() * 2 + 1.5,
+                    life: 1.0
+                });
+            }
+
+            for (let i = gameState.shootingStars.length - 1; i >= 0; i--) {
+                const s = gameState.shootingStars[i];
+                s.x += s.vx;
+                s.y += s.vy;
+                s.life -= 0.025;
+                if (s.life <= 0) gameState.shootingStars.splice(i, 1);
+            }
+
+            for (let pt of gameState.particles) {
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                if (pt.x < 0) pt.x = gameState.width;
+                if (pt.x > gameState.width) pt.x = 0;
+                if (pt.y < 0) pt.y = gameState.height;
+                if (pt.y > gameState.height) pt.y = 0;
+            }
+
+            if (!gameState.running || gameState.pausedForRiddle) return;
+
+            const p = gameState.player;
+            let dx = 0;
+            let dy = 0;
+
+            if (gameState.keys['w'] || gameState.keys['arrowup']) dy -= 1;
+            if (gameState.keys['s'] || gameState.keys['arrowdown']) dy += 1;
+            if (gameState.keys['a'] || gameState.keys['arrowleft']) dx -= 1;
+            if (gameState.keys['d'] || gameState.keys['arrowright']) dx += 1;
+
+            if (dx === 0 && dy === 0 && gameState.pointerTarget) {
+                const pdx = gameState.pointerTarget.x - p.x;
+                const pdy = gameState.pointerTarget.y - p.y;
+                const dist = Math.hypot(pdx, pdy);
+                if (dist > 6) {
+                    dx = pdx / dist;
+                    dy = pdy / dist;
+                }
+            } else if (dx !== 0 || dy !== 0) {
+                const len = Math.hypot(dx, dy);
+                dx /= len;
+                dy /= len;
+            }
+
+            let nextX = p.x + dx * p.speed;
+            let nextY = p.y + dy * p.speed;
+
+            nextX = Math.max(p.radius + 6, Math.min(gameState.width - p.radius - 6, nextX));
+            nextY = Math.max(p.radius + 6, Math.min(gameState.height - p.radius - 6, nextY));
+
+            for (let t of gameState.trees) {
+                const dist = Math.hypot(nextX - t.x, nextY - t.y);
+                const minDist = p.radius + t.radius * 0.55;
+                if (dist < minDist && dist > 0) {
+                    const pushX = (nextX - t.x) / dist;
+                    const pushY = (nextY - t.y) / dist;
+                    nextX = t.x + pushX * minDist;
+                    nextY = t.y + pushY * minDist;
+                }
+            }
+
+            p.x = nextX;
+            p.y = nextY;
+
+            p.trail.push({ x: p.x, y: p.y, alpha: 0.6 });
+            if (p.trail.length > 14) p.trail.shift();
+            for (let tr of p.trail) tr.alpha *= 0.9;
+
+            if (gameState.pulseActive) {
+                gameState.pulseRadius += 6.5;
+                if (gameState.pulseRadius > 270) {
+                    gameState.pulseActive = false;
+                    gameState.pulseRadius = 0;
+                }
+            }
+
+            // Check Astral Shrines
+            let nearShrine = false;
+            for (let sh of gameState.shrines) {
+                sh.pulsePhase += 0.04;
+                const d = Math.hypot(p.x - sh.x, p.y - sh.y);
+                if (d < 42) {
+                    nearShrine = true;
+                    p.energy = Math.min(100, p.energy + 0.45);
+                    if (!sh.activated) {
+                        sh.activated = true;
+                        SoundEngine.playShrine();
+                        showBanner(
+                            "Astral Shrine Awakened",
+                            "Ancient starlight restores your lantern and illuminates nearby spirits.",
+                            true,
+                            "Ooh, you woke up an Astral Shrine! Your lantern is bright again!",
+                            "wonder",
+                            "normal",
+                            "shrine"
+                        );
+                    }
+                }
+            }
+
+            if (!nearShrine && p.energy < 100) {
+                p.energy = Math.min(100, p.energy + 0.02);
+            }
+            p.lightRadius = 75 + (p.energy / 100) * 95;
+            updateHUD();
+
+            // Check Star-Berries (Quick Fun Energy Boost - quiet chime so voice stays calm)
+            for (let b of gameState.berries) {
+                b.phase += 0.06;
+                if (!b.collected && Math.hypot(p.x - b.x, p.y - b.y) < p.radius + 14) {
+                    b.collected = true;
+                    p.energy = Math.min(100, p.energy + 18);
+                    updateHUD();
+                    SoundEngine.playBerry();
+                    showBanner(
+                        "Star-Berry Collected!",
+                        "Sweet cosmic nectar restores +18% lantern life!",
+                        false
+                    );
+                }
+            }
+
+            // Check Starlight Sequence Runes (1 -> 2 -> ... -> N Challenge)
+            const nextExpectedStep = gameState.runes.filter(rn => rn.lit).length + 1;
+            const totalRunes = gameState.runes.length;
+            for (let rn of gameState.runes) {
+                if (!rn.lit && Math.hypot(p.x - rn.x, p.y - rn.y) < p.radius + 16) {
+                    if (rn.step === nextExpectedStep) {
+                        rn.lit = true;
+                        SoundEngine.playBerry();
+                        if (rn.step === totalRunes) {
+                            p.energy = 100;
+                            updateHUD();
+                            SoundEngine.playDiscovery();
+                            triggerCosmicPulse();
+                            showBanner(
+                                "Starlight Runes Aligned!",
+                                `All ${totalRunes} runes lit in order! 100% Lantern Life & Cosmic Pulse!`,
+                                true,
+                                `Hooray! You lit all ${totalRunes} starlight runes in order!`,
+                                "celebrate",
+                                "high",
+                                "runes_complete"
+                            );
+                        } else {
+                            showBanner(
+                                `Starlight Rune #${rn.step} Lit!`,
+                                `Find Rune #${rn.step + 1} next to complete the constellation!`,
+                                false
+                            );
+                        }
+                    } else if (rn.step > nextExpectedStep) {
+                        showBanner(
+                            `Rune #${rn.step} Locked`,
+                            `Touch Rune #${nextExpectedStep} first to align the stars in order!`,
+                            false
+                        );
+                    }
+                }
+            }
+
+            // Update & Check Swirling Shadow Vortexes
+            for (let vx of gameState.vortexes) {
+                vx.angle += 0.05;
+                const dist = Math.hypot(vx.x - p.x, vx.y - p.y);
+                if (dist < vx.radius + 55 && dist > 4) {
+                    const pullAngle = Math.atan2(vx.y - p.y, vx.x - p.x);
+                    p.x += Math.cos(pullAngle) * 1.15;
+                    p.y += Math.sin(pullAngle) * 1.15;
+                }
+            }
+
+            // Update & Check Drifting Astral Meteorites
+            for (let m of gameState.meteors) {
+                m.x += m.vx;
+                m.y += m.vy;
+                if (m.x < 16 || m.x > gameState.width - 16) m.vx *= -1;
+                if (m.y < 16 || m.y > gameState.height - 16) m.vy *= -1;
+
+                if (Math.hypot(p.x - m.x, p.y - m.y) < p.radius + m.radius) {
+                    p.energy = Math.max(0, p.energy - 0.85);
+                    SoundEngine.playGhostWhisper();
+                    updateHUD();
+                    if (p.energy <= 0) {
+                        triggerGameOver();
+                        return;
+                    }
+                }
+            }
+
+            // Check Cosmic Mystery Chests (Bonus Riddle Challenge)
+            for (let ch of gameState.chests) {
+                ch.phase += 0.05;
+                if (!ch.opened && Math.hypot(p.x - ch.x, p.y - ch.y) < p.radius + 18) {
+                    ch.opened = true;
+                    openRiddleChallenge("Mystery Star-Chest Challenge", (missed = false) => {
+                        if (!missed) {
+                            p.energy = 100;
+                            updateHUD();
+                            SoundEngine.playDiscovery();
+                            triggerCosmicPulse();
+                            showBanner(
+                                "Mystery Chest Unlocked!",
+                                "100% Lantern Life restored and a free Cosmic Pulse unleashed!",
+                                true,
+                                "Woohoo! You solved the chest riddle! Full lantern power!",
+                                "celebrate",
+                                "high",
+                                "chest_win"
+                            );
+                        }
+                    });
+                    return;
+                }
+            }
+
+            // Helper to complete collecting a relic & advance Levels
+            const completeRelicDiscovery = (r, missed = false) => {
+                r.found = true;
+                gameState.foundCount++;
+                if (!missed) {
+                    p.energy = Math.min(100, p.energy + 25);
+                }
+                updateHUD();
+                SoundEngine.playDiscovery();
+
+                if (!missed) {
+                    const exclamations = ["Ooh, amazing!", "Wow, look at that!", "Yay, you found one!", "So sparkly!"];
+                    const cheer = exclamations[gameState.foundCount % exclamations.length];
+                    showBanner(
+                        `Discovered: ${r.lore.title}`,
+                        r.lore.desc,
+                        true,
+                        `${cheer} You found the ${r.lore.title}!`,
+                        "excited",
+                        "high",
+                        `relic_${gameState.foundCount}`
+                    );
+                }
+
+                if (gameState.foundCount === RELIC_LORE.length) {
+                    const completedLevel = gameState.level;
+                    gameState.level++;
+                    gameState.realmIndex = (gameState.realmIndex + 1) % REALMS.length;
+                    const nextRealmName = REALMS[gameState.realmIndex].name;
+
+                    SoundEngine.playShrine();
+                    initWorld(true);
+                    showBanner(
+                        `Level ${completedLevel} Complete! Welcome to Level ${gameState.level}`,
+                        `Entering ${nextRealmName} — more runes, meteorites, and challenges await!`,
+                        true,
+                        `Hooray! Level ${completedLevel} complete! Get ready for Level ${gameState.level} in the ${nextRealmName}!`,
+                        "celebrate",
+                        "high",
+                        `level_up_${gameState.level}`
+                    );
+                }
+            };
+
+            // Check Relic Discovery (Some guarded by a Forest Guardian Riddle!)
+            for (let r of gameState.relics) {
+                if (!r.found) {
+                    const d = Math.hypot(p.x - r.x, p.y - r.y);
+                    if (d < p.radius + 18) {
+                        if (r.hasRiddle) {
+                            r.hasRiddle = false;
+                            openRiddleChallenge(`Guardian Riddle for ${r.lore.title}`, (missed = false) => {
+                                completeRelicDiscovery(r, missed);
+                            });
+                            return;
+                        } else {
+                            completeRelicDiscovery(r, false);
+                        }
+                    }
+                }
+            }
+
+            // Update Haunted Spectral Wisps
+            for (let g of gameState.ghosts) {
+                g.phase += 0.05;
+                g.history.push({ x: g.x, y: g.y });
+                if (g.history.length > 10) g.history.shift();
+
+                const distToPlayer = Math.hypot(p.x - g.x, p.y - g.y);
+
+                if (distToPlayer < 175) {
+                    const angle = Math.atan2(p.y - g.y, p.x - g.x);
+                    g.vx += Math.cos(angle) * 0.032;
+                    g.vy += Math.sin(angle) * 0.032;
+                } else {
+                    g.vx += (Math.random() - 0.5) * 0.08;
+                    g.vy += (Math.random() - 0.5) * 0.08;
+                }
+
+                const speed = Math.hypot(g.vx, g.vy);
+                const maxSpeed = 1.65 + (gameState.level - 1) * 0.15;
+                if (speed > maxSpeed) {
+                    g.vx = (g.vx / speed) * maxSpeed;
+                    g.vy = (g.vy / speed) * maxSpeed;
+                }
+
+                g.x += g.vx;
+                g.y += g.vy;
+
+                if (g.x < 20 || g.x > gameState.width - 20) g.vx *= -1;
+                if (g.y < 20 || g.y > gameState.height - 20) g.vy *= -1;
+
+                if (distToPlayer < p.radius + g.radius) {
+                    p.energy = Math.max(0, p.energy - 0.95);
+                    SoundEngine.playGhostWhisper();
+                    SoundEngine.speak(
+                        "Oooooh! A shadow wisp is tickling your lantern! Use Cosmic Pulse!",
+                        "spooky",
+                        "normal",
+                        "wisp_warn"
+                    );
+                    updateHUD();
+                    if (p.energy <= 0) {
+                        triggerGameOver();
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Render Graphics
+        function draw() {
+            const w = gameState.width;
+            const h = gameState.height;
+            const realm = REALMS[gameState.realmIndex];
+
+            // 1. Cosmic Sky Gradient
+            const skyGrad = ctx.createRadialGradient(w * 0.5, h * 0.25, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
+            skyGrad.addColorStop(0, realm.bgTop);
+            skyGrad.addColorStop(0.55, realm.bgMid);
+            skyGrad.addColorStop(1, realm.bgBottom);
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Drifting Nebulae
+            const neb1 = ctx.createRadialGradient(w * 0.25 + Math.sin(gameState.time * 0.3) * 30, h * 0.3, 10, w * 0.25, h * 0.3, 220);
+            neb1.addColorStop(0, realm.nebula1);
+            neb1.addColorStop(1, "transparent");
+            ctx.fillStyle = neb1;
+            ctx.fillRect(0, 0, w, h);
+
+            const neb2 = ctx.createRadialGradient(w * 0.78, h * 0.7 + Math.cos(gameState.time * 0.25) * 25, 10, w * 0.78, h * 0.7, 240);
+            neb2.addColorStop(0, realm.nebula2);
+            neb2.addColorStop(1, "transparent");
+            ctx.fillStyle = neb2;
+            ctx.fillRect(0, 0, w, h);
+
+            // Twinkling Stars
+            for (let s of gameState.stars) {
+                const twinkle = 0.5 + 0.5 * Math.sin(gameState.time * 2 + s.x);
+                ctx.globalAlpha = s.alpha * twinkle;
+                ctx.fillStyle = s.color;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            // Shooting Stars
+            for (let ss of gameState.shootingStars) {
+                ctx.strokeStyle = `rgba(255, 255, 255, ${ss.life})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(ss.x, ss.y);
+                ctx.lineTo(ss.x - ss.vx * 5, ss.y - ss.vy * 5);
+                ctx.stroke();
+            }
+
+            // Constellation lines between discovered relics
+            const foundRelics = gameState.relics.filter(r => r.found);
+            if (foundRelics.length > 1) {
+                ctx.strokeStyle = "rgba(167, 243, 208, 0.25)";
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(foundRelics[0].x, foundRelics[0].y);
+                for (let i = 1; i < foundRelics.length; i++) {
+                    ctx.lineTo(foundRelics[i].x, foundRelics[i].y);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Ground Ferns
+            for (let f of gameState.ferns) {
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.rotate(f.angle + Math.sin(gameState.time + f.x) * 0.08);
+                ctx.strokeStyle = realm.foliageAccent;
+                ctx.lineWidth = 1.5;
+                for (let b = -1; b <= 1; b++) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.quadraticCurveTo(b * f.size * 0.6, -f.size * 0.6, b * f.size, -f.size);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // Astral Shrines
+            for (let sh of gameState.shrines) {
+                const glow = 18 + Math.sin(sh.pulsePhase) * 5;
+                const shGrad = ctx.createRadialGradient(sh.x, sh.y, 2, sh.x, sh.y, glow + 14);
+                shGrad.addColorStop(0, sh.activated ? "rgba(56, 189, 248, 0.8)" : "rgba(129, 140, 248, 0.45)");
+                shGrad.addColorStop(1, "transparent");
+                ctx.fillStyle = shGrad;
+                ctx.beginPath();
+                ctx.arc(sh.x, sh.y, glow + 14, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = sh.activated ? "#7dd3fc" : "#a5b4fc";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(sh.x, sh.y, 12, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = "#e0f2fe";
+                ctx.beginPath();
+                ctx.moveTo(sh.x, sh.y - 6);
+                ctx.lineTo(sh.x + 5, sh.y);
+                ctx.lineTo(sh.x, sh.y + 6);
+                ctx.lineTo(sh.x - 5, sh.y);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // Glowing Star-Berries
+            for (let b of gameState.berries) {
+                if (!b.collected) {
+                    const pulse = 5 + Math.sin(b.phase) * 1.5;
+                    ctx.fillStyle = "rgba(244, 114, 182, 0.35)";
+                    ctx.beginPath();
+                    ctx.arc(b.x, b.y, pulse + 5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = "#f472b6";
+                    ctx.beginPath();
+                    ctx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = "#34d399";
+                    ctx.beginPath();
+                    ctx.arc(b.x, b.y - 4.5, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Cosmic Mystery Chests (Riddle Challenges)
+            for (let ch of gameState.chests) {
+                const dist = Math.hypot(gameState.player.x - ch.x, gameState.player.y - ch.y);
+                const revealed = ch.opened || dist < gameState.player.lightRadius + 20 || (gameState.pulseActive && Math.abs(dist - gameState.pulseRadius) < 50);
+                if (revealed) {
+                    ctx.fillStyle = ch.opened ? "rgba(148, 163, 184, 0.4)" : "#f59e0b";
+                    ctx.strokeStyle = ch.opened ? "#64748b" : "#fef08a";
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.roundRect(ch.x - 10, ch.y - 8, 20, 16, 4);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    if (!ch.opened) {
+                        ctx.fillStyle = "#fef08a";
+                        ctx.font = "bold 11px Inter";
+                        ctx.textAlign = "center";
+                        ctx.fillText("?", ch.x, ch.y + 4);
+                    }
+                }
+            }
+
+            // Starlight Sequence Runes (1 -> 2 -> 3)
+            for (let rn of gameState.runes) {
+                ctx.save();
+                ctx.strokeStyle = rn.lit ? "#34d399" : "rgba(165, 180, 252, 0.65)";
+                ctx.fillStyle = rn.lit ? "rgba(16, 185, 129, 0.25)" : "rgba(30, 41, 59, 0.5)";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(rn.x, rn.y, 13, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = rn.lit ? "#a7f3d0" : "#e0e7ff";
+                ctx.font = "bold 11px Inter";
+                ctx.textAlign = "center";
+                ctx.fillText(rn.step.toString(), rn.x, rn.y + 4);
+                ctx.restore();
+            }
+
+            // Swirling Shadow Vortexes
+            for (let vx of gameState.vortexes) {
+                ctx.save();
+                ctx.translate(vx.x, vx.y);
+                ctx.rotate(vx.angle);
+                const vGrad = ctx.createRadialGradient(0, 0, 3, 0, 0, vx.radius + 12);
+                vGrad.addColorStop(0, "rgba(15, 23, 42, 0.95)");
+                vGrad.addColorStop(0.6, "rgba(139, 92, 246, 0.35)");
+                vGrad.addColorStop(1, "transparent");
+                ctx.fillStyle = vGrad;
+                ctx.beginPath();
+                ctx.arc(0, 0, vx.radius + 12, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = "rgba(192, 132, 252, 0.55)";
+                ctx.lineWidth = 1.8;
+                for (let arm = 0; arm < 3; arm++) {
+                    ctx.rotate((Math.PI * 2) / 3);
+                    ctx.beginPath();
+                    ctx.arc(6, 0, 12, 0, Math.PI * 1.1);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // Drifting Astral Meteorites
+            for (let m of gameState.meteors) {
+                const mGrad = ctx.createRadialGradient(m.x, m.y, 1, m.x, m.y, m.radius * 2.2);
+                mGrad.addColorStop(0, "#fef08a");
+                mGrad.addColorStop(0.5, "rgba(249, 115, 22, 0.75)");
+                mGrad.addColorStop(1, "transparent");
+                ctx.fillStyle = mGrad;
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, m.radius * 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#fffbeb";
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, m.radius * 0.55, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Hidden & Discovered Relics
+            for (let r of gameState.relics) {
+                r.pulsePhase += 0.05;
+                const distToPlayer = Math.hypot(gameState.player.x - r.x, gameState.player.y - r.y);
+                const revealedByPulse = gameState.pulseActive && Math.abs(distToPlayer - gameState.pulseRadius) < 45;
+                const visible = r.found || distToPlayer < gameState.player.lightRadius || revealedByPulse;
+
+                if (visible) {
+                    const glowRadius = r.found ? 16 : 22 + Math.sin(r.pulsePhase) * 6;
+                    const rGrad = ctx.createRadialGradient(r.x, r.y, 2, r.x, r.y, glowRadius);
+                    rGrad.addColorStop(0, r.found ? "rgba(52, 211, 153, 0.85)" : "rgba(253, 224, 71, 0.85)");
+                    rGrad.addColorStop(1, "transparent");
+                    ctx.fillStyle = rGrad;
+                    ctx.beginPath();
+                    ctx.arc(r.x, r.y, glowRadius, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = r.found ? "#6ee7b7" : "#fef08a";
+                    ctx.beginPath();
+                    ctx.arc(r.x, r.y, r.found ? 4.5 : 6, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Lush Forest Canopy Trees
+            for (let t of gameState.trees) {
+                const sway = Math.sin(gameState.time * 1.2 + t.swayOffset) * 2.5;
+                const baseColor = realm.treeBase[t.hueIndex];
+
+                // Soft shadow
+                ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+                ctx.beginPath();
+                ctx.arc(t.x + 4, t.y + 5, t.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Outer foliage canopy
+                ctx.fillStyle = baseColor;
+                ctx.beginPath();
+                ctx.arc(t.x + sway, t.y, t.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Inner leaf highlight
+                ctx.fillStyle = realm.foliageAccent;
+                ctx.beginPath();
+                ctx.arc(t.x + sway - t.radius * 0.25, t.y - t.radius * 0.25, t.radius * 0.55, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Haunted Spectral Wisps
+            for (let g of gameState.ghosts) {
+                const distToPlayer = Math.hypot(gameState.player.x - g.x, gameState.player.y - g.y);
+                const revealedByPulse = gameState.pulseActive && distToPlayer < gameState.pulseRadius + 30;
+                const alpha = (distToPlayer < gameState.player.lightRadius + 40 || revealedByPulse) ? 0.9 : 0.35;
+
+                // Wisp ribbon trail
+                for (let i = 0; i < g.history.length; i++) {
+                    const hPt = g.history[i];
+                    const ratio = i / g.history.length;
+                    ctx.fillStyle = realm.wispGlow;
+                    ctx.globalAlpha = alpha * ratio * 0.4;
+                    ctx.beginPath();
+                    ctx.arc(hPt.x, hPt.y, g.radius * ratio * 0.8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.globalAlpha = alpha;
+                const gGrad = ctx.createRadialGradient(g.x, g.y, 2, g.x, g.y, g.radius * 1.8);
+                gGrad.addColorStop(0, realm.wispCore);
+                gGrad.addColorStop(0.5, realm.wispGlow);
+                gGrad.addColorStop(1, "transparent");
+                ctx.fillStyle = gGrad;
+                ctx.beginPath();
+                ctx.arc(g.x, g.y, g.radius * 1.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Cute glowing eyes
+                ctx.fillStyle = "#0f172a";
+                ctx.beginPath();
+                ctx.arc(g.x - 3.5, g.y - 1, 1.8, 0, Math.PI * 2);
+                ctx.arc(g.x + 3.5, g.y - 1, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+
+            // Floating Fireflies / Spores
+            for (let pt of gameState.particles) {
+                ctx.fillStyle = `rgba(167, 243, 208, ${0.35 + 0.4 * Math.sin(gameState.time * 3 + pt.x)})`;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Cosmic Pulse Wave
+            if (gameState.pulseActive) {
+                ctx.strokeStyle = `rgba(129, 140, 248, ${1 - gameState.pulseRadius / 270})`;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(gameState.player.x, gameState.player.y, gameState.pulseRadius, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Player Explorer & Lantern Light Aura
+            const p = gameState.player;
+            const lanternGrad = ctx.createRadialGradient(p.x, p.y, 6, p.x, p.y, p.lightRadius);
+            lanternGrad.addColorStop(0, "rgba(254, 249, 195, 0.38)");
+            lanternGrad.addColorStop(0.5, "rgba(52, 211, 153, 0.14)");
+            lanternGrad.addColorStop(1, "transparent");
+            ctx.fillStyle = lanternGrad;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.lightRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Player Trail
+            for (let tr of p.trail) {
+                ctx.fillStyle = `rgba(110, 231, 183, ${tr.alpha * 0.45})`;
+                ctx.beginPath();
+                ctx.arc(tr.x, tr.y, p.radius * 0.65, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Player Core
+            ctx.fillStyle = "#fef08a";
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#10b981";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+        }
+
+        // Main Animation Loop
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            initWorld();
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
